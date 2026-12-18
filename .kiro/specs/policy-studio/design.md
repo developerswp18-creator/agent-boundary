@@ -57,7 +57,7 @@ Errors (block activation): schema errors, duplicate ids, post-phase conditions i
 
 ## 5. Lifecycle
 
-`draft -> published -> active | archived`. `policy_activation` has a single row; changing it is a transaction with the `policy.activated` event. Rollback is activation of an earlier published version. Active policy is read per call from a cache invalidated by the activation transaction (notify), with a maximum staleness of 1 s, documented. Calls record the `policy_version_id` they used.
+`draft -> published -> active | archived`. `policy_activation` has a single row; changing it is a transaction with the `policy.activated` event. Rollback is activation of an earlier published version. Each call reads the active version id from `policy_activation` inside its own transaction (a single-row read), so activation and rollback take effect on the next call with no staleness window. Only the compiled IR is cached, keyed by the immutable `ir_hash`. Calls record the `policy_version_id` they used.
 
 ## 6. API
 

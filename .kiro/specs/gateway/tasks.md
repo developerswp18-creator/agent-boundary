@@ -4,8 +4,8 @@ Nothing started. Check a box only after implementation and a passing CI run. Dep
 
 - [ ] T-GW-01 **Spike.** Using mcp 2.x in CI, prove with a real client: (1) a `tools/call` interception hook, (2) per-request authentication context, (3) stateless mode with denial errors, (4) cancellation propagation. Commit findings to `docs/adr/` as an amendment or new ADR. If it fails, decide the mcp 1.x fallback by ADR before continuing. Verify: spike test file passes in CI and findings recorded.
 - [ ] T-GW-02 Auth middleware: bearer extraction, hash lookup, state mapping, body limit while streaming. Verify: GW-01, GW-08 (body).
-- [ ] T-GW-03 Upstream filesystem server (SDK, fixtures root, symlink and traversal safe by `realpath` containment). Verify: SDK client tests plus direct negative tests against the upstream.
-- [ ] T-GW-04 Upstream postgres server (SDK, allow-listed tables and columns, parameterized SQL, `ab_upstream` role). Verify: SDK client tests, injection corpus.
+- [ ] T-GW-03 Upstream filesystem server (SDK, fixtures root, symlink and traversal safe by `realpath` containment). Each upstream keeps a request counter and log that tests and live procedures can read (needed to prove E2E-02: a denied call produces no upstream request). Verify: SDK client tests plus direct negative tests against the upstream.
+- [ ] T-GW-04 Upstream postgres server (SDK, allow-listed tables and columns, parameterized SQL, `ab_upstream` role). Same request counter and log as T-GW-03. Verify: SDK client tests, injection corpus.
 - [ ] T-GW-05 Registry and `UpstreamManager`: discovery, pin, quarantine, reconnect backoff, health. Verify: GW-05, GW-07, GW-12.
 - [ ] T-GW-06 `handle_list_tools`. Verify: GW-02, GW-03.
 - [ ] T-GW-07 `handle_call` pipeline integrated with authorization, guardrails, ledger. Verify: GW-04, GW-06, GW-08, E2E-01, E2E-02.

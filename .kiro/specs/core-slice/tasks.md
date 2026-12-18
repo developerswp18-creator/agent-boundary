@@ -73,4 +73,4 @@ Dependencies follow `docs/product/implementation-roadmap.md`.
 
 ## Slice exit
 
-- [ ] S-99 All referenced criteria pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`.
+- [ ] S-99 Slice exit. Verify: all criteria referenced in `requirements.md` pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`.
