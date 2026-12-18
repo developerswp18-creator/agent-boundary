@@ -73,4 +73,4 @@ Dependencies follow `docs/product/implementation-roadmap.md`.
 
 ## Slice exit
 
-- [ ] S-99 Slice exit. **Open** until S-90 closes and the policy studio UI task T-PS-08/T-PS-09 pass. Verify: all criteria referenced in `requirements.md` pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`.
+- [x] S-99 Slice exit. Verify: all criteria referenced in `requirements.md` pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`. Checklist: docs/verification-reports/slice-exit-checklist.md (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657626; live: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657425; web: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657492)

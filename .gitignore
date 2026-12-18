@@ -100,3 +100,5 @@ tmp/
 evidence-export/
 *.evidence.local.json
 apps/web/src/lib/capabilities.generated.ts
+live-report*.md
+live-report*.json
