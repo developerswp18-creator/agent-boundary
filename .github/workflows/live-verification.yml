@@ -3,7 +3,7 @@ name: live-verification
 # Builds the real compose stack and runs tools/live_verify.py against it from outside.
 on:
   push:
-    branches: [develop, "feat/**", "infra/**"]
+    branches: [develop, "feat/**", "fix/**", "infra/**"]
     paths: ["infra/**", "tools/**", "apps/**", "packages/**", "uv.lock", ".github/workflows/live-verification.yml"]
   workflow_dispatch:
 

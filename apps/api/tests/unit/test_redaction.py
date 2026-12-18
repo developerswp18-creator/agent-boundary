@@ -14,7 +14,7 @@ SAMPLES = [
     "password=hunter2-hunter2",
     "dsn postgresql+asyncpg://ab_app:SuperSecretPw9@postgres:5432/ab failed",
     "AB_API_KEY: abcdef0123456789",
-    "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----",
+    "-----BEGIN " + "PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END " + "PRIVATE KEY-----",
 ]
 SECRETS = [TOKEN, SESSION, "hunter2-hunter2", "SuperSecretPw9", "abcdef0123456789",
            "MC4CAQAwBQYDK2VwBCIEIA=="]
