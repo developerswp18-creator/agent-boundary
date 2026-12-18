@@ -9,7 +9,6 @@ sqlalchemy[asyncio]
 asyncpg
 psycopg[binary]
 alembic
-mcp
 cryptography
 jcs
 structlog

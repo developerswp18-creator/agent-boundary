@@ -15,6 +15,7 @@ import hashlib
 import importlib.metadata as md
 import os
 import pathlib
+import pkgutil
 import sys
 import tempfile
 import textwrap
@@ -31,6 +32,24 @@ def check_versions() -> None:
     names = ["fastapi", "pydantic", "sqlalchemy", "alembic", "mcp", "cryptography", "jcs", "asyncpg"]
     detail = ", ".join(f"{n}=={md.version(n)}" for n in names)
     record("versions", True, f"python={sys.version.split()[0]} {detail}")
+
+
+def discover_mcp_surface() -> None:
+    """Print the installed SDK's public surface so specs can cite facts, not memory."""
+    import mcp
+    import mcp.client
+    import mcp.server
+
+    def mods(pkg) -> list[str]:
+        return sorted(m.name for m in pkgutil.iter_modules(pkg.__path__))
+
+    print("mcp.server modules:", mods(mcp.server))
+    print("mcp.client modules:", mods(mcp.client))
+    print("mcp top-level names:", sorted(n for n in dir(mcp) if not n.startswith("_")))
+    low = getattr(mcp.server, "Server", None)
+    if low is not None:
+        print("low-level Server public attrs:", sorted(n for n in dir(low) if not n.startswith("_")))
+    record("mcp-surface-discovered", True)
 
 
 def check_crypto() -> None:
@@ -56,8 +75,11 @@ def check_crypto() -> None:
 
 SERVER = textwrap.dedent(
     """
-    from mcp.server.fastmcp import FastMCP
-    mcp = FastMCP("probe-upstream")
+    try:
+        from mcp.server.mcpserver import MCPServer as _Server  # mcp 2.x
+    except ImportError:
+        from mcp.server.fastmcp import FastMCP as _Server  # mcp 1.x
+    mcp = _Server("probe-upstream")
 
     @mcp.tool()
     def add(a: int, b: int) -> int:
@@ -108,6 +130,7 @@ async def check_postgres() -> None:
 async def main() -> int:
     check_versions()
     check_crypto()
+    discover_mcp_surface()
     await check_mcp()
     await check_postgres()
     failed = [r for r in results if not r[1]]

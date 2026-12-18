@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   python:
     runs-on: ubuntu-24.04
@@ -19,7 +23,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12"]
+        include:
+          - {python: "3.11", mcp: "mcp>=2,<3", id: "py311-mcp2"}
+          - {python: "3.12", mcp: "mcp>=2,<3", id: "py312-mcp2"}
+          - {python: "3.12", mcp: "mcp<2", id: "py312-mcp1"}
     services:
       postgres:
         image: postgres:16
@@ -39,23 +46,25 @@ jobs:
       - name: Resolve and install candidates
         run: |
           uv venv --python ${{ matrix.python }} .venv
-          uv pip compile infra/probes/python/requirements.in -o resolved-${{ matrix.python }}.txt
-          uv pip install --python .venv/bin/python -r resolved-${{ matrix.python }}.txt
+          cp infra/probes/python/requirements.in resolved.in
+          echo '${{ matrix.mcp }}' >> resolved.in
+          uv pip compile resolved.in -o resolved-${{ matrix.id }}.txt
+          uv pip install --python .venv/bin/python -r resolved-${{ matrix.id }}.txt
           uv pip check --python .venv/bin/python
       - name: Run compatibility probe
-        run: .venv/bin/python infra/probes/python/probe.py | tee probe-${{ matrix.python }}.log
+        run: .venv/bin/python infra/probes/python/probe.py | tee probe-${{ matrix.id }}.log
       - name: Audit resolved dependencies for known vulnerabilities
         run: |
-          uv tool run pip-audit -r resolved-${{ matrix.python }}.txt --no-deps --disable-pip 2>&1 | tee audit-${{ matrix.python }}.log
+          uv tool run pip-audit -r resolved-${{ matrix.id }}.txt --no-deps --disable-pip 2>&1 | tee audit-${{ matrix.id }}.log
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: python-${{ matrix.python }}
+          name: python-${{ matrix.id }}
           path: |
-            resolved-${{ matrix.python }}.txt
-            probe-${{ matrix.python }}.log
-            audit-${{ matrix.python }}.log
+            resolved-${{ matrix.id }}.txt
+            probe-${{ matrix.id }}.log
+            audit-${{ matrix.id }}.log
 
   web:
     runs-on: ubuntu-24.04
