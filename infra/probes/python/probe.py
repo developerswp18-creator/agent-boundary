@@ -49,6 +49,16 @@ def discover_mcp_surface() -> None:
     low = getattr(mcp.server, "Server", None)
     if low is not None:
         print("low-level Server public attrs:", sorted(n for n in dir(low) if not n.startswith("_")))
+    import inspect
+
+    if low is not None:
+        for name in ("__init__", "add_request_handler", "streamable_http_app", "run"):
+            fn = getattr(low, name, None)
+            if fn is not None:
+                try:
+                    print(f"signature Server.{name}{inspect.signature(fn)}")
+                except (TypeError, ValueError):
+                    print(f"signature Server.{name}: unavailable")
     record("mcp-surface-discovered", True)
 
 
@@ -106,7 +116,8 @@ async def check_mcp() -> None:
             record("mcp-stdio-list-tools", names == ["add"], str(names))
             res = await session.call_tool("add", {"a": 2, "b": 3})
             text = "".join(getattr(c, "text", "") for c in res.content)
-            record("mcp-stdio-call-tool", text.strip() == "5" and not res.isError, text)
+            errored = getattr(res, "is_error", getattr(res, "isError", None))
+            record("mcp-stdio-call-tool", text.strip() == "5" and errored is False, text)
 
 
 async def check_postgres() -> None:
