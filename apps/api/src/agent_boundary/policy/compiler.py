@@ -59,12 +59,12 @@ def compile_policy(doc: Any) -> CompiledPolicy:
         t: {"columns": {c: sorted(set(lbls)) for c, lbls in spec["columns"].items()}}
         for t, spec in cat_in.get("tables", {}).items()
     }
-    paths = sorted(
+    paths: list[dict[str, Any]] = sorted(
         (
             {"prefix": normalize_prefix(p["prefix"]), "labels": sorted(set(p["labels"]))}
             for p in cat_in.get("paths", [])
         ),
-        key=lambda p: p["prefix"],
+        key=lambda p: str(p["prefix"]),
     )
     rules = []
     for r in sorted(doc["rules"], key=lambda r: r["id"]):

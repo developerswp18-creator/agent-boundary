@@ -1,0 +1,126 @@
+"""Application factory: operator REST API plus the agent-facing MCP endpoint."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import secrets
+from collections.abc import AsyncIterator
+from typing import Any
+
+from fastapi import FastAPI, Request
+from sqlalchemy import text
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from agent_boundary.api.routes import router
+from agent_boundary.api.stream import EventHub
+from agent_boundary.config import Settings
+from agent_boundary.evidence import service as evidence
+from agent_boundary.evidence.signer import Signer
+from agent_boundary.gateway import registry
+from agent_boundary.gateway.mcp_app import build_mcp_asgi
+from agent_boundary.gateway.pipeline import Gateway
+from agent_boundary.gateway.upstreams import UpstreamConnection, UpstreamPool
+from agent_boundary.persistence.db import Database
+
+log = logging.getLogger(__name__)
+
+
+class Root:
+    """Route /mcp to the authenticated MCP app and everything else to the REST API."""
+
+    def __init__(self, api: ASGIApp, mcp: ASGIApp) -> None:
+        self.api, self.mcp = api, mcp
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and (scope["path"] == "/mcp"
+                                        or scope["path"].startswith("/mcp/")):
+            await self.mcp(scope, receive, send)
+        else:
+            await self.api(scope, receive, send)
+
+
+def create_app(settings: Settings | None = None) -> ASGIApp:
+    settings = settings or Settings()  # type: ignore[call-arg]
+    db = Database(settings.database_url)
+    signer = Signer.from_file(settings.signing_key_file)
+    pool = UpstreamPool()
+    gateway = Gateway(db, settings, pool)
+    mcp_asgi, mcp_inner = build_mcp_asgi(gateway, db, settings)
+    hub = EventHub(db)
+    stop = asyncio.Event()
+
+    async def start_upstream(name: str, command: str, args: list[str], env_names: list[str]
+                             ) -> None:
+        async def on_tools(conn: UpstreamConnection, tools: list[Any]) -> None:
+            await registry.sync_tools(db, conn.name, tools)
+
+        if name in pool.conns:
+            await pool.conns[name].stop()
+        conn = UpstreamConnection(name, command, args, env_names, on_tools=on_tools,
+                                  heartbeat_s=settings.heartbeat_s)
+        pool.add(conn)
+        await conn.start()
+
+    async def sweeper() -> None:
+        from agent_boundary.services import tasks as task_svc
+
+        while not stop.is_set():
+            try:
+                for tid in await task_svc.sweep_expired(db):
+                    gateway.cancel_task_calls(tid)
+            except Exception:
+                log.exception("sweep failed")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), settings.sweep_interval_s)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with db.begin() as conn:
+            await signer.register(conn)
+            rows = (await conn.execute(text("SELECT name, command, args, env_names FROM"
+                                            " upstreams"))).all()
+        await gateway.recover()
+        hub.start()
+        bg = [asyncio.create_task(evidence.checkpoint_loop(
+                  db, signer, settings.checkpoint_every, settings.checkpoint_idle_s, stop)),
+              asyncio.create_task(sweeper())]
+        async with mcp_inner.router.lifespan_context(mcp_inner):
+            for name, command, args, env_names in rows:
+                await start_upstream(name, command, list(args), list(env_names))
+            try:
+                yield
+            finally:
+                stop.set()
+                for t in bg:
+                    t.cancel()
+                await asyncio.gather(*bg, return_exceptions=True)
+                await pool.stop()
+                await hub.stop()
+                await db.dispose()
+
+    api = FastAPI(title="Agent Boundary", version="0.1.0", lifespan=lifespan,
+                  docs_url=None, redoc_url=None)
+    api.state.db = db
+    api.state.settings = settings
+    api.state.signer = signer
+    api.state.pool = pool
+    api.state.gateway = gateway
+    api.state.hub = hub
+    api.state.csrf_secret = secrets.token_bytes(32)
+    api.state.metrics_token = settings.metrics_token
+    api.state.start_upstream = start_upstream
+    api.include_router(router)
+
+    @api.middleware("http")
+    async def security_headers(request: Request, call_next: Any) -> Any:
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Cache-Control", "no-store")
+        resp.headers.setdefault("Content-Security-Policy",
+                                "default-src 'none'; frame-ancestors 'none'")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        return resp
+
+    return Root(api, mcp_asgi)

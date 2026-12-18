@@ -51,6 +51,8 @@ CREATE TABLE tool_registry (
     pinned_schema jsonb,
     schema_hash text,
     observed_schema_hash text NOT NULL,
+    observed_schema jsonb NOT NULL,
+    observed_description text,
     pinned_description text,
     status text NOT NULL CHECK (status IN ('unpinned','active','quarantined')),
     discovered_at timestamptz NOT NULL DEFAULT now(),

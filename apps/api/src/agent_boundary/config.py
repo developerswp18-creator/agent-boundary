@@ -33,3 +33,5 @@ class Settings(BaseSettings):
     checkpoint_every: int = Field(default=100, gt=0)
     checkpoint_idle_s: float = Field(default=5.0, gt=0)
     sweep_interval_s: float = Field(default=10.0, gt=0)
+    heartbeat_s: float = Field(default=5.0, gt=0)
+    metrics_token: str | None = None

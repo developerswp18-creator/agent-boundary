@@ -31,6 +31,7 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
 ignore = ["S101"]  # asserts are used in tests; production code does not rely on assert
 
 [tool.ruff.lint.per-file-ignores]
+"apps/api/src/agent_boundary/api/routes.py" = ["B008", "A002"]
 "**/tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "RUF001", "E501"]
 "scripts/**" = ["S603", "S607"]
 
