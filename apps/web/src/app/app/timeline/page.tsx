@@ -41,7 +41,7 @@ export default function Timeline() {
       {shown.length === 0 ? (
         <Empty>{status === "live" ? "No events match yet. Events appear here as agents act." : "Waiting for the stream."}</Empty>
       ) : (
-        <div className="table-wrap" style={{ maxHeight: "28rem" }}>
+        <div className="table-wrap">
           <table aria-label="Ledger events">
             <thead><tr><th>Seq</th><th>Time</th><th>Type</th><th>Task</th><th>Call</th><th>Detail</th></tr></thead>
             <tbody>

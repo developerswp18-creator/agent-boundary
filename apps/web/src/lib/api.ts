@@ -55,7 +55,14 @@ export type Envelope = {
   payload: Record<string, unknown>;
 };
 
-export type Me = { id: string; username: string; roles: string[]; csrf_token: string };
+export type Me = {
+  id: string;
+  username: string;
+  roles: string[];
+  csrf_token: string;
+  /** "METHOD /route/template" -> whether the server will accept it for this operator. */
+  access?: Record<string, boolean>;
+};
 export type Task = {
   id: string;
   agent: string;
@@ -80,5 +87,13 @@ export type Approval = {
   requested_at: string;
   expires_at: string;
   decided_by: string | null;
+  decided_at?: string | null;
   note: string | null;
+  agent?: string | null;
+  task_state?: string | null;
+  decided_by_username?: string | null;
+  seconds_remaining?: number | null;
+  policy_decision?: string | null;
+  consumed_at?: string | null;
+  consumed_by_call_id?: string | null;
 };

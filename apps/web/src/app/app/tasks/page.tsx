@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Task } from "@/lib/api";
 import { formatTime, shortId } from "@/lib/format";
 import { Badge, Empty, ErrorBox, Loading, stateTone } from "@/components/ui";
+import { can } from "@/lib/access";
+import { describeError } from "@/lib/errors";
 import { useSession } from "../layout";
 
 type Agent = { id: string; name: string };
@@ -25,7 +27,7 @@ export default function Tasks() {
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => api<Agent[]>("/v1/agents") });
   const [grant, setGrant] = useState(JSON.stringify(TEMPLATE, null, 2));
   const [created, setCreated] = useState<{ task_id: string; token: string | null; expires_at: string } | null>(null);
-  const canIssue = me.roles.includes("task_issuer");
+  const canIssue = can(me, ["POST", "/v1/tasks"]);
 
   const create = useMutation({
     mutationFn: (v: { agent_id: string; objective: string }) =>
@@ -90,7 +92,7 @@ export default function Tasks() {
             <div className="row" style={{ marginTop: "0.8rem" }}>
               <button className="primary" disabled={create.isPending}>Issue task</button>
             </div>
-            {create.error && <p className="err" role="alert">{create.error instanceof Error ? create.error.message : "failed"}</p>}
+            {create.error && <p className="err" role="alert">{describeError(create.error).title}. {describeError(create.error).detail}</p>}
           </form>
           {created?.token && (
             <div className="card" role="status">

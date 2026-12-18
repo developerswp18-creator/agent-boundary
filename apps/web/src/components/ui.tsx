@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ApiError } from "@/lib/api";
+import { describeError } from "@/lib/errors";
 
 export function Badge({ tone = "info", children }: { tone?: "ok" | "deny" | "hold" | "info" | "alert"; children: ReactNode }) {
   return <span className={`badge t-${tone}`}>{children}</span>;
@@ -25,11 +25,23 @@ export function Loading({ what }: { what: string }) {
 }
 
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
-  const msg = error instanceof ApiError ? `${error.code}: ${error.message}` : String(error);
+  const d = describeError(error);
   return (
     <div className="empty err" role="alert">
-      {msg} {retry && <button onClick={retry}>Retry</button>}
+      <strong>{d.title}.</strong> {d.detail}
+      {retry && d.retryable && <button onClick={retry} style={{ marginLeft: "0.6rem" }}>Try again</button>}
+      {d.kind === "unauthenticated" && <a href="/login" style={{ marginLeft: "0.6rem" }}>Sign in</a>}
+      {d.code && d.code !== "error" && <div className="muted mono">Reference: {d.code}</div>}
     </div>
+  );
+}
+
+export function Denied({ what }: { what: string }) {
+  return (
+    <section aria-labelledby="denied-h" className="empty" data-testid="permission-denied">
+      <h1 id="denied-h">You do not have access to {what}</h1>
+      <p>Your role does not include this area. The pages you can use are listed in the navigation.</p>
+    </section>
   );
 }
 

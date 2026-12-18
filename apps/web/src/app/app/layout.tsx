@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, setCsrf, type Me } from "@/lib/api";
-import { Loading } from "@/components/ui";
+import { Denied, Loading } from "@/components/ui";
+import { allowedPath, navFor, visibleNav } from "@/lib/access";
 
 const SessionContext = createContext<Me | null>(null);
 export const useSession = () => {
@@ -13,18 +14,6 @@ export const useSession = () => {
   if (!me) throw new Error("no session");
   return me;
 };
-
-const NAV = [
-  ["/app", "Overview"],
-  ["/app/timeline", "Live timeline"],
-  ["/app/tasks", "Tasks"],
-  ["/app/approvals", "Approvals"],
-  ["/app/policies", "Policies"],
-  ["/app/registry", "Upstream registry"],
-  ["/app/topology", "Topology"],
-  ["/app/evidence", "Evidence"],
-  ["/app/health", "Health and alerts"],
-] as const;
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -39,9 +28,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (!me.data) return <main id="main" className="content">{me.error && !(me.error instanceof ApiError && me.error.status === 401) ? <p className="err" role="alert">The service is unavailable.</p> : <Loading what="session" />}</main>;
 
   async function logout() {
-    await api("/v1/auth/logout", { method: "POST" });
+    try {
+      await api("/v1/auth/logout", { method: "POST" });
+    } catch {
+      /* the session may already be gone; leave either way */
+    }
     router.replace("/login");
   }
+  const nav = visibleNav(me.data);
+  const allowed = allowedPath(me.data, path);
 
   return (
     <SessionContext.Provider value={me.data}>
@@ -56,7 +51,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Agent Boundary
           </div>
           <nav className="nav" aria-label="Main">
-            {NAV.map(([href, label]) => (
+            {nav.map(({ href, label }) => (
               <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
                 {label}
               </Link>
@@ -71,7 +66,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main id="main" className="content">
-          {children}
+          {allowed ? children : <Denied what={navFor(path)?.label ?? "this page"} />}
         </main>
       </div>
     </SessionContext.Provider>
