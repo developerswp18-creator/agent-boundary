@@ -67,15 +67,31 @@ def public() -> Callable[..., Any]:
     return dependency
 
 
+def _iter_routes(routes: Any) -> Any:
+    """Yield APIRoute objects, descending into lazily included routers (FastAPI >= 0.16x)."""
+    from fastapi.routing import APIRoute
+
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+            continue
+        inner = getattr(route, "routes", None)
+        if inner is None:
+            inner = getattr(getattr(route, "router", None), "routes", None)
+        if inner is None:
+            raise RuntimeError(
+                f"cannot enumerate {type(route).__name__}: "
+                f"{[a for a in dir(route) if not a.startswith('_')]}"
+            )
+        yield from _iter_routes(inner)
+
+
 def route_declarations(app: Any) -> dict[str, str]:
     """Map 'METHOD path' to its declaration; routes without one map to 'MISSING'."""
     from fastapi.dependencies.utils import get_dependant
-    from fastapi.routing import APIRoute
 
     out: dict[str, str] = {}
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    for route in _iter_routes(app.routes):
         calls = [d.call for d in get_dependant(path=route.path_format, call=route.endpoint
                                                ).dependencies]
         calls += [d.dependency for d in route.dependencies]
