@@ -6,6 +6,10 @@
 
 ## Rotate without deleting anything
 
+`ab-admin` runs inside the running `api` container with `docker compose exec`. The compose file declares the non-secret settings it needs (`AB_DB_HOST`, `AB_DB_NAME`, `AB_DB_USER`, `AB_SIGNING_KEY_FILE`, ...) and the application password comes from the container environment, so no extra `-e` flags are needed. Phase 004 failed here with `KeyError: 'AB_DATABASE_URL'` because the entrypoint exported the URL only inside its own process tree.
+
+The CLI connects as the least-privileged application role (`ab_app`). It never uses `POSTGRES_PASSWORD` and refuses privileged roles. If configuration is missing it exits with code 2, names the missing variable and prints a hint, without printing any secret. Exit code 3 means the output file already exists and was left untouched.
+
 ```sh
 # new random passwords for every dev-* operator, written to a NEW file (refuses to overwrite)
 docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api \
@@ -37,3 +41,7 @@ Rotating infrastructure secrets (`POSTGRES_PASSWORD`, `AB_APP_DB_PASSWORD`) chan
 | Upstream processes | Environment is an allow-list of variable names | `test_upstream_environment_is_an_explicit_allow_list` |
 
 Limit: redaction is pattern-based. A secret with no recognizable shape in a free-text log line would not be masked, so code must keep secrets out of messages in the first place.
+
+## Known limitation
+
+The api container still receives `POSTGRES_PASSWORD`, because the entrypoint applies migrations as the database owner at start. Only `ab-admin migrate` and `ab-admin init-db` read it. A separate one-shot migration service would remove it from the long-running container; it was not done because `docker compose up --wait` handles one-shot services poorly.
