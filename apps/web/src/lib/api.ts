@@ -93,7 +93,7 @@ export type Approval = {
   task_state?: string | null;
   decided_by_username?: string | null;
   seconds_remaining?: number | null;
-  policy_decision?: string | null;
+  policy_decision?: { outcome: string; reasons: unknown; policy_version_id: string | null; ir_hash: string | null } | null;
   consumed_at?: string | null;
   consumed_by_call_id?: string | null;
 };

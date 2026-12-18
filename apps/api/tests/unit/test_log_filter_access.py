@@ -15,7 +15,7 @@ def test_access_log_records_still_format_after_redaction():
     assert RedactingFilter().filter(rec)
     out = AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s',
                           use_colors=False).format(rec)
-    assert out == '10.0.0.1:5000 - "GET /v1/upstreams HTTP/1.1" 200'
+    assert out == '10.0.0.1:5000 - "GET /v1/upstreams HTTP/1.1" 200 OK'
 
 
 def test_access_log_still_redacts_secret_shapes():

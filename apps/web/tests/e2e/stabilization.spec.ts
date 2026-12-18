@@ -96,7 +96,6 @@ test("the editor keeps the loaded key as the destination, requires explicit Save
   await expect(page.getByTestId("dest-key")).toHaveText(a);
 
   await page.getByRole("button", { name: new RegExp(`Select ${b} version 1`) }).click();
-  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Open in editor" }).click();
   await expect(page.getByTestId("dest-key")).toHaveText(b);
 

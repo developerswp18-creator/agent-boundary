@@ -72,7 +72,7 @@ export default function Approvals() {
             <dt>Task</dt><dd><Link href={`/app/tasks/${open.task_id}`} className="mono">{shortId(open.task_id)}</Link> {open.task_state && <Badge tone={stateTone(open.task_state)}>{open.task_state}</Badge>}</dd>
             <dt>Call</dt><dd><Link href={`/app/calls/${open.origin_call_id}`} className="mono">{shortId(open.origin_call_id)}</Link></dd>
             <dt>Tool</dt><dd className="wrap">{open.tool}</dd>
-            <dt>Policy decision</dt><dd>{open.policy_decision ?? "require_approval"} by rule <span className="mono">{open.rule_ids.join(", ")}</span></dd>
+            <dt>Policy decision</dt><dd>{open.policy_decision?.outcome ?? "require_approval"} by rule <span className="mono">{open.rule_ids.join(", ")}</span></dd>
             <dt>Requested</dt><dd className="mono">{formatTime(open.requested_at)}</dd>
             <dt>Expires</dt><dd className="mono">{formatTime(open.expires_at)} ({formatRemaining(remaining(open, fetchedAt, now)) || "n/a"})</dd>
           </dl>
