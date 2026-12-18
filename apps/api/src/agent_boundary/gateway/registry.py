@@ -159,8 +159,10 @@ async def list_registry(db: Database) -> list[dict[str, Any]]:
     async with db.begin() as conn:
         rows = (await conn.execute(text(
             "SELECT u.name, r.qualified_name, r.status, r.schema_hash, r.observed_schema_hash,"
-            " r.pinned_description, r.observed_description FROM tool_registry r JOIN upstreams u"
-            " ON u.id = r.upstream_id ORDER BY r.qualified_name"))).all()
+            " r.pinned_description, r.observed_description, r.pinned_schema, r.observed_schema"
+            " FROM tool_registry r JOIN upstreams u ON u.id = r.upstream_id ORDER BY"
+            " r.qualified_name"))).all()
     return [{"upstream": r[0], "tool": r[1], "status": r[2], "pinned_hash": r[3],
              "observed_hash": r[4], "pinned_description": r[5], "observed_description": r[6],
+             "pinned_schema": r[7], "observed_schema": r[8],
              "drifted": r[3] is not None and r[3] != r[4]} for r in rows]
