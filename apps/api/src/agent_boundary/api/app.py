@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 class Root:
     """Route /mcp to the authenticated MCP app and everything else to the REST API."""
 
-    def __init__(self, api: ASGIApp, mcp: ASGIApp) -> None:
+    def __init__(self, api: FastAPI, mcp: ASGIApp) -> None:
         self.api, self.mcp = api, mcp
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
