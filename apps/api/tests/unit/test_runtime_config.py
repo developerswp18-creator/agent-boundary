@@ -105,7 +105,7 @@ def test_cli_reports_configuration_errors_without_secrets_and_exits_2(monkeypatc
     err = capsys.readouterr().err
     assert code == 2
     assert "configuration error" in err and "docker compose exec" in err
-    assert "owner-secret-9" not in err and "AB_DB_HOST" in err
+    assert "owner-secret-9" not in err and "AB_APP_DB_PASSWORD" in err
 
 
 def test_cli_refuses_to_overwrite_a_credentials_file(tmp_path, monkeypatch, capsys):
