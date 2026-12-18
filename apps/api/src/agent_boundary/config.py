@@ -35,3 +35,6 @@ class Settings(BaseSettings):
     sweep_interval_s: float = Field(default=10.0, gt=0)
     heartbeat_s: float = Field(default=5.0, gt=0)
     metrics_token: str | None = None
+    alert_denial_threshold: int = Field(default=5, gt=0)
+    alert_denial_window_s: int = Field(default=60, gt=0)
+    alert_approval_backlog_s: int = Field(default=300, gt=0)

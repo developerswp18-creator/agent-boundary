@@ -75,6 +75,21 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), settings.sweep_interval_s)
 
+    async def alert_loop() -> None:
+        from agent_boundary.services import alerts
+
+        n = 0
+        while not stop.is_set():
+            try:
+                await alerts.run_rules(db, settings, pool.health())
+                n += 1
+                if n % 6 == 0:
+                    await alerts.chain_self_check(db)
+            except Exception:
+                log.exception("alert rules failed")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), 5.0)
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with db.begin() as conn:
@@ -85,7 +100,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
         hub.start()
         bg = [asyncio.create_task(evidence.checkpoint_loop(
                   db, signer, settings.checkpoint_every, settings.checkpoint_idle_s, stop)),
-              asyncio.create_task(sweeper())]
+              asyncio.create_task(sweeper()), asyncio.create_task(alert_loop())]
         async with mcp_inner.router.lifespan_context(mcp_inner):
             for name, command, args, env_names in rows:
                 await start_upstream(name, command, list(args), list(env_names))
