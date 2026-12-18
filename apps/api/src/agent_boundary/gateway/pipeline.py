@@ -22,6 +22,7 @@ from agent_boundary.gateway import results
 from agent_boundary.gateway.upstreams import (
     UpstreamFailureError,
     UpstreamPool,
+    UpstreamResult,
     UpstreamTimeoutError,
     UpstreamUnavailableError,
 )
@@ -331,7 +332,8 @@ class Gateway:
         await ledger.append(conn, events)
         return _err("approval_required", approval_id=aid, rule_ids=rule_ids)
 
-    async def _dispatch(self, task_id: str, upstream: str, tool: str, nargs: dict[str, Any]):
+    async def _dispatch(self, task_id: str, upstream: str, tool: str, nargs: dict[str, Any]
+                        ) -> UpstreamResult:
         conn = self.pool.get(upstream)
         inner = asyncio.create_task(conn.call(tool, nargs, self.settings.upstream_timeout_s,
                                               self.settings.max_result_bytes + 1))

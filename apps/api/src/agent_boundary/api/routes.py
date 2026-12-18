@@ -309,7 +309,7 @@ async def list_policies(request: Request, op: Operator = Depends(authz(*ALL))
 @router.get("/v1/policies/{pid}")
 async def get_policy(pid: str, request: Request, op: Operator = Depends(authz(*ALL))
                      ) -> dict[str, Any]:
-    return await _pol(policy_svc.get_version)(request.app.state.db, pid)  # type: ignore[no-any-return]
+    return await _pol(policy_svc.get_version)(request.app.state.db, pid)
 
 
 @router.put("/v1/policies/{pid}")
@@ -323,7 +323,7 @@ async def update_policy(pid: str, body: PolicyUpdate, request: Request,
 async def validate_policy(pid: str, request: Request,
                           op: Operator = Depends(authz("policy_author", "policy_publisher"))
                           ) -> dict[str, Any]:
-    return await _pol(policy_svc.validate)(request.app.state.db, pid)  # type: ignore[no-any-return]
+    return await _pol(policy_svc.validate)(request.app.state.db, pid)
 
 
 @router.post("/v1/policies/{pid}/tests", status_code=201)
@@ -338,13 +338,13 @@ async def add_policy_test(pid: str, body: PolicyTest, request: Request,
 async def run_policy_tests(pid: str, request: Request,
                            op: Operator = Depends(authz("policy_author", "policy_publisher"))
                            ) -> dict[str, Any]:
-    return await _pol(policy_svc.run_tests)(request.app.state.db, pid)  # type: ignore[no-any-return]
+    return await _pol(policy_svc.run_tests)(request.app.state.db, pid)
 
 
 @router.post("/v1/policies/{pid}/publish")
 async def publish_policy(pid: str, body: PublishBody, request: Request,
                          op: Operator = Depends(authz("policy_publisher"))) -> dict[str, Any]:
-    return await _pol(policy_svc.publish)(request.app.state.db, op.id, pid,  # type: ignore[no-any-return]
+    return await _pol(policy_svc.publish)(request.app.state.db, op.id, pid,
                                           body.require_tests_pass)
 
 
@@ -355,7 +355,7 @@ class ActivateBody(Strict):
 @router.post("/v1/policy-activations")
 async def activate_policy(body: ActivateBody, request: Request,
                           op: Operator = Depends(authz("policy_publisher"))) -> dict[str, Any]:
-    return await _pol(policy_svc.activate)(request.app.state.db, op.id,  # type: ignore[no-any-return]
+    return await _pol(policy_svc.activate)(request.app.state.db, op.id,
                                            body.policy_version_id)
 
 
@@ -365,7 +365,8 @@ async def list_events(request: Request, after: int = Query(default=0, ge=0),
                       limit: int = Query(default=100, ge=1, le=500),
                       task_id: str | None = None, type: str | None = None,
                       op: Operator = Depends(authz(*ALL))) -> list[dict[str, Any]]:
-    clauses, params = ["seq > :after"], {"after": after, "limit": limit}
+    clauses = ["seq > :after"]
+    params: dict[str, Any] = {"after": after, "limit": limit}
     if task_id:
         clauses.append("task_id = CAST(:task AS uuid)")
         params["task"] = task_id

@@ -48,6 +48,8 @@ class EventHub:
                 async with self.db.engine.connect() as conn:
                     raw = await conn.get_raw_connection()
                     driver = raw.driver_connection
+                    if driver is None:
+                        raise RuntimeError("no driver connection")
                     loop = asyncio.get_running_loop()
 
                     def on_notify(*_a: Any, _loop: asyncio.AbstractEventLoop = loop) -> None:

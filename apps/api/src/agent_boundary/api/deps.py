@@ -22,11 +22,13 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def get_db(request: Request) -> Database:
-    return request.app.state.db  # type: ignore[no-any-return]
+    db: Database = request.app.state.db
+    return db
 
 
 def get_settings(request: Request) -> Settings:
-    return request.app.state.settings  # type: ignore[no-any-return]
+    settings: Settings = request.app.state.settings
+    return settings
 
 
 def authz(*roles: str, any_operator: bool = False) -> Callable[..., Any]:

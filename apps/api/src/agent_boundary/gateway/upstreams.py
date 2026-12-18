@@ -163,7 +163,7 @@ class UpstreamConnection:
         size = 0
         for item in res.content:
             if getattr(item, "type", None) == "text":
-                t = item.text
+                t: str = getattr(item, "text", "")
                 size += len(t.encode("utf-8"))
                 if size <= max_bytes:
                     parts.append(t)

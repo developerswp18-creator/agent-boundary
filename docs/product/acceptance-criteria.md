@@ -26,7 +26,7 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 
 | ID | Criterion | Verif. | Pri. |
 |----|-----------|--------|------|
-| GW-01 | If an MCP request carries a missing, malformed, unknown, expired or revoked token, then the gateway shall reject it with HTTP 401 and shall create no MCP session state. | I, S | slice |
+| GW-01 | If an MCP request carries a missing, malformed or unknown token, or a token past its retention period, then the gateway shall reject it with HTTP 401 and shall create no MCP session state and no call record. | I, S | slice |
 | GW-02 | When an agent lists tools, the gateway shall return exactly the tools permitted by (grant ∩ active policy) whose registry status is `active`, with operator-pinned descriptions and schemas, not upstream-supplied text. | I | slice |
 | GW-03 | If an agent calls a tool that is unknown or not permitted, then the gateway shall return the same error code and message for both cases. | I, S | slice |
 | GW-04 | If call arguments fail the pinned JSON Schema, then the gateway shall deny with `invalid_arguments` before policy evaluation and shall record the denial. | U, I | slice |
@@ -45,8 +45,8 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 |----|-----------|--------|------|
 | AZ-01 | When an operator creates a task whose grant exceeds the active policy ceiling, the system shall reject it with `grant_exceeds_policy` and create nothing. | I | slice |
 | AZ-02 | When a task is created, the system shall return the bearer token exactly once and shall store only its SHA-256 hash. | I, S | slice |
-| AZ-03 | When a task passes its expiry time, the system shall deny every later call with `task_expired`. | I | slice |
-| AZ-04 | When an operator revokes a task, the system shall deny the next call, shall cancel in-flight calls on a best-effort basis, and shall record the revocation. | I, L | slice |
+| AZ-03 | When a task passes its expiry time, the system shall deny every later call with `task_expired` and record the denial. A token remains recognized for 24 hours after task expiry so the denial is attributable. | I | slice |
+| AZ-04 | When an operator revokes a task, the system shall deny the next call with `task_not_active` and record it, shall cancel in-flight calls on a best-effort basis, and shall record the revocation. | I, L | slice |
 | AZ-05 | If concurrent calls would exceed a task's call budget, then the system shall execute at most the budgeted number and deny the rest with `budget_exhausted`. | I | slice |
 | AZ-06 | The task state machine shall reject every transition not in the design's transition table. | P | slice |
 | AZ-07 | A token for task A shall not read, call, approve or list anything belonging to task B. | I, S | slice |
