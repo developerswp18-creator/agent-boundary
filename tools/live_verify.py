@@ -187,7 +187,8 @@ async def main(base: str, creds_file: Path, report: Path | None) -> int:
     lines = (tdir / "events.jsonl").read_text().splitlines()
     i = next(n for n, ln in enumerate(lines) if '"policy.decided"' in ln)
     row = json.loads(lines[i])
-    row["envelope"]["payload"]["outcome"] = "allow"
+    row["envelope"]["payload"]["outcome"] = (
+        "deny" if row["envelope"]["payload"]["outcome"] == "allow" else "allow")
     lines[i] = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     (tdir / "events.jsonl").write_text("\n".join(lines) + "\n")
     m = json.loads((tdir / "manifest.json").read_text())

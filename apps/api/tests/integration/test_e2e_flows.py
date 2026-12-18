@@ -223,7 +223,8 @@ async def test_export_verifies_and_tampering_is_detected(stack, tmp_path):
     lines = (d / "events.jsonl").read_text().splitlines()
     target = next(i for i, ln in enumerate(lines) if '"policy.decided"' in ln)
     row = json.loads(lines[target])
-    row["envelope"]["payload"]["outcome"] = "allow"
+    row["envelope"]["payload"]["outcome"] = (
+        "deny" if row["envelope"]["payload"]["outcome"] == "allow" else "allow")
     lines[target] = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     (d / "events.jsonl").write_text("\n".join(lines) + "\n")
     import hashlib
