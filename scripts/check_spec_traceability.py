@@ -6,7 +6,7 @@ Checks:
 2. Every criterion with priority slice or P0 is referenced by at least one spec file.
 3. Every live procedure ID (V-nn) referenced exists in the verification plan.
 4. Every "Verify:" in a tasks.md file names at least one criterion, procedure or test type word.
-5. No spec task is checked off (nothing is implemented yet) unless --allow-checked is given.
+5. A checked task must carry CI evidence: "(CI: https://github.com/.../actions/runs/<id>)".
 
 Exit code is non-zero on any finding.
 """
@@ -20,7 +20,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PREFIXES = "E2E|GW|AZ|PS|GR|HA|CC|EV|LN|IS|VL|RP|AN|NR|NF"
 ID_RE = re.compile(rf"(?<![A-Za-z]-)\b(?:{PREFIXES})-\d{{2}}\b")
-RANGE_RE = re.compile(rf"(?<![A-Za-z]-)\b({PREFIXES})-(\d{{2}})\s*\.\.\s*(?:{PREFIXES}-)?(\d{{2}})\b")
+RANGE_RE = re.compile(
+    rf"(?<![A-Za-z]-)\b({PREFIXES})-(\d{{2}})\s*\.\.\s*(?:{PREFIXES}-)?(\d{{2}})\b"
+)
 V_RE = re.compile(r"\bV-\d{2}\b")
 
 
@@ -45,7 +47,6 @@ def catalog() -> dict[str, str]:
 
 
 def main() -> int:
-    allow_checked = "--allow-checked" in sys.argv
     cat = catalog()
     problems: list[str] = []
 
@@ -81,8 +82,8 @@ def main() -> int:
             if line.startswith("- ["):
                 if "Verify:" not in line:
                     problems.append(f"{p.relative_to(ROOT)}:{i}: task without Verify")
-                if line.startswith("- [x]") and not allow_checked:
-                    problems.append(f"{p.relative_to(ROOT)}:{i}: task checked but nothing is implemented")
+                if line.startswith("- [x]") and "CI: https://github.com/" not in line:
+                    problems.append(f"{p.relative_to(ROOT)}:{i}: checked task needs CI evidence")
 
     for p in problems:
         print("PROBLEM:", p)

@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+
+import jcs
+import pytest
+from ab_verifier.cli import main
+from ab_verifier.verify import BundleFormatError, verify_bundle
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from helpers import build, pub_hex, write, zip_dir
+
+
+def test_valid_bundle_verifies(tmp_path):
+    parts = build()
+    rep = verify_bundle(write(tmp_path, parts))
+    assert rep.ok and rep.events == 12 and rep.checkpoints == 2
+    assert rep.chained_unsigned == 2  # events 11 and 12 follow the last checkpoint
+    assert rep.key_trust == "bundle_supplied"
+    assert any("chained but unsigned" in w for w in rep.warnings)
+
+
+def test_zip_bundle_and_trusted_key(tmp_path):
+    parts = build()
+    z = zip_dir(write(tmp_path, parts))
+    rep = verify_bundle(z, trusted_key_hex=pub_hex(parts["key"]))
+    assert rep.ok and rep.key_trust == "independent"
+
+
+def test_modified_payload_detected_at_seq(tmp_path):
+    parts = build()
+    parts["events"][6]["envelope"]["payload"]["n"] = 999
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 7
+    assert "hash mismatch" in rep.first_failure.reason
+
+
+def test_modified_payload_with_recomputed_event_hash_breaks_next_link(tmp_path):
+    parts = build()
+    e = parts["events"][6]
+    e["envelope"]["payload"]["n"] = 999
+    e["event_hash"] = hashlib.sha256(
+        bytes.fromhex(e["prev_hash"]) + jcs.canonicalize(e["envelope"])
+    ).hexdigest()
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok
+    assert rep.first_failure.seq in (8, 10)  # next link or first covering checkpoint
+
+
+def test_deleted_event_detected(tmp_path):
+    parts = build()
+    del parts["events"][3]
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 5
+    assert "gap" in rep.first_failure.reason
+
+
+def test_inserted_forged_event_detected(tmp_path):
+    parts = build()
+    forged = copy.deepcopy(parts["events"][3])
+    forged["envelope"]["payload"]["n"] = -1
+    parts["events"].insert(4, forged)
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok
+
+
+def test_reordered_events_detected(tmp_path):
+    parts = build()
+    parts["events"][2], parts["events"][3] = parts["events"][3], parts["events"][2]
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 4
+
+
+def test_wrong_signing_key_detected_with_trusted_key(tmp_path):
+    parts = build()
+    attacker = Ed25519PrivateKey.generate()
+    forged = build(key=attacker)
+    forged["events"] = parts["events"]
+    rep = verify_bundle(write(tmp_path, forged), trusted_key_hex=pub_hex(parts["key"]))
+    assert not rep.ok and "trusted key" in rep.first_failure.reason
+
+
+def test_signature_by_other_key_than_declared_detected(tmp_path):
+    parts = build()
+    parts["keys"]["k1"]["public_key"] = pub_hex(Ed25519PrivateKey.generate())
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and "signature invalid" in rep.first_failure.reason
+
+
+def test_truncation_before_last_checkpoint_detected(tmp_path):
+    parts = build()
+    parts["events"] = parts["events"][:7]  # checkpoint at 10 now covers missing events
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and "truncated" in rep.first_failure.reason
+
+
+def test_truncation_after_last_checkpoint_is_documented_limit(tmp_path):
+    parts = build()
+    parts["events"] = parts["events"][:10]
+    rep = verify_bundle(write(tmp_path, parts))
+    assert rep.ok and rep.chained_unsigned == 0  # undetectable by design (ADR 0004)
+
+
+def test_manifest_hash_mismatch_detected(tmp_path):
+    d = write(tmp_path, build())
+    (d / "events.jsonl").write_bytes((d / "events.jsonl").read_bytes() + b"\n")
+    rep = verify_bundle(d)
+    assert not rep.ok and "manifest hash mismatch" in rep.first_failure.reason
+
+
+def test_non_contiguous_reports_limit(tmp_path):
+    parts = build()
+    parts["events"] = [e for i, e in enumerate(parts["events"]) if i % 2 == 0]
+    rep = verify_bundle(write(tmp_path, parts, contiguous=False))
+    assert rep.ok is True or rep.first_failure.reason.startswith("checkpoint")
+    assert any("non-contiguous" in w for w in rep.warnings)
+
+
+def test_float_in_envelope_rejected(tmp_path):
+    parts = build()
+    parts["events"][0]["envelope"]["payload"]["n"] = 1.5
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 1
+
+
+def test_malformed_bundle_raises(tmp_path):
+    (tmp_path / "x").mkdir()
+    with pytest.raises(BundleFormatError):
+        verify_bundle(tmp_path / "x")
+
+
+def test_cli_exit_codes(tmp_path, capsys):
+    good = write(tmp_path, build(), name="good")
+    assert main([str(good)]) == 0
+    capsys.readouterr()
+    bad_parts = build()
+    bad_parts["events"][1]["envelope"]["payload"]["n"] = 5
+    bad = write(tmp_path, bad_parts, name="bad")
+    assert main([str(bad), "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False and report["first_failure"]["seq"] == 2
+    assert main([str(tmp_path / "nope")]) == 2
+
+
+def test_verifier_does_not_import_service_code():
+    import pathlib
+
+    src = pathlib.Path(__file__).resolve().parents[1] / "src"
+    for p in src.rglob("*.py"):
+        text = p.read_text()
+        assert "agent_boundary" not in text, p
+        assert "sqlalchemy" not in text and "fastapi" not in text, p
+
+
+def test_task_scoped_export_is_not_flagged_as_truncated(tmp_path):
+    parts = build()
+    parts["events"] = [e for e in parts["events"] if e["envelope"]["seq"] in (2, 3, 4)]
+    rep = verify_bundle(write(tmp_path, parts, contiguous=False))
+    assert rep.ok, rep.first_failure

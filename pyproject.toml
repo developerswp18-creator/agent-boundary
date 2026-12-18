@@ -1,0 +1,56 @@
+[project]
+name = "agent-boundary-workspace"
+version = "0.0.0"
+description = "Agent Boundary monorepo (workspace root, not a published package)"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api", "apps/upstreams", "packages/verifier"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "hypothesis>=6",
+  "httpx>=0.27",
+  "ruff>=0.6",
+  "mypy>=1.10",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["infra/probes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101"]  # asserts are used in tests; production code does not rely on assert
+
+[tool.ruff.lint.per-file-ignores]
+"apps/api/src/agent_boundary/api/routes.py" = ["B008", "A002"]
+"**/tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "RUF001", "E501"]
+"scripts/**" = ["S603", "S607"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["apps/api/tests", "apps/upstreams/tests", "packages/verifier/tests"]
+markers = [
+  "integration: needs PostgreSQL (AB_TEST_DATABASE_URL)",
+]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+mypy_path = ["apps/api/src", "apps/upstreams/src", "packages/verifier/src"]
+explicit_package_bases = true
+namespace_packages = true

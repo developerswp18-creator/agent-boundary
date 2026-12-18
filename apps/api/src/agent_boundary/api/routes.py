@@ -1,0 +1,530 @@
+"""Operator REST API. Every route declares its authorization (deps.authz or deps.public)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+
+from agent_boundary.api import deps
+from agent_boundary.api.deps import authz, public
+from agent_boundary.api.stream import stream_events
+from agent_boundary.evidence import service as evidence
+from agent_boundary.gateway import registry
+from agent_boundary.observability import metrics
+from agent_boundary.services import approvals as approval_svc
+from agent_boundary.services import operators, security
+from agent_boundary.services import policies as policy_svc
+from agent_boundary.services import tasks as task_svc
+from agent_boundary.services.operators import Operator
+
+router = APIRouter()
+ALL = ("admin", "policy_author", "policy_publisher", "task_issuer", "approver", "auditor")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+def _fail(exc: Exception) -> HTTPException:
+    code = getattr(exc, "code", "error")
+    return HTTPException(getattr(exc, "status", 400), {"code": code,
+                                                         "detail": getattr(exc, "detail", "")})
+
+
+# ---- auth ---------------------------------------------------------------------------------
+class LoginBody(Strict):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/v1/auth/login", dependencies=[Depends(public())])
+async def login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+    s = request.app.state.settings
+    res = await operators.login(request.app.state.db, body.username, body.password,
+                                s.session_ttl_s)
+    if res is None:
+        metrics.AUTH_FAILURES.labels("operator_login").inc()
+        raise HTTPException(401, {"code": "invalid_credentials"})
+    token, op = res
+    response.set_cookie(deps.SESSION_COOKIE, token, httponly=True, secure=s.secure_cookies,
+                        samesite="lax", max_age=s.session_ttl_s, path="/",
+                        domain=s.cookie_domain)
+    return {"username": op.username, "roles": sorted(op.roles),
+            "csrf_token": security.csrf_token(request.app.state.csrf_secret, op.session_digest)}
+
+
+@router.post("/v1/auth/logout")
+async def logout(request: Request, response: Response,
+                 op: Operator = Depends(authz(any_operator=True))) -> dict[str, bool]:
+    await operators.logout(request.app.state.db, op)
+    response.delete_cookie(deps.SESSION_COOKIE, path="/")
+    return {"ok": True}
+
+
+@router.get("/v1/auth/me")
+async def me(request: Request, op: Operator = Depends(authz(any_operator=True))
+             ) -> dict[str, Any]:
+    return {"id": op.id, "username": op.username, "roles": sorted(op.roles),
+            "csrf_token": security.csrf_token(request.app.state.csrf_secret, op.session_digest)}
+
+
+# ---- agents -------------------------------------------------------------------------------
+class AgentBody(Strict):
+    name: str = Field(pattern=r"^[a-z0-9_.-]{1,64}$")
+
+
+@router.post("/v1/agents", status_code=201)
+async def create_agent(body: AgentBody, request: Request,
+                       op: Operator = Depends(authz("task_issuer", "admin"))) -> dict[str, str]:
+    db = request.app.state.db
+    async with db.begin() as conn:
+        row = (await conn.execute(
+            text("INSERT INTO agents (name, created_by) VALUES (:n, CAST(:o AS uuid)) ON CONFLICT"
+                 " (name) DO NOTHING RETURNING id::text"), {"n": body.name, "o": op.id})).first()
+        if row is None:
+            raise HTTPException(409, {"code": "agent_exists"})
+        from agent_boundary.persistence import ledger
+        await ledger.append(conn, [ledger.NewEvent("agent.registered", "operator", op.id,
+                                                   {"agent_id": row[0], "name": body.name})])
+    return {"id": row[0], "name": body.name}
+
+
+@router.get("/v1/agents")
+async def list_agents(
+    request: Request, op: Operator = Depends(authz(*ALL))
+) -> list[dict[str, Any]]:
+    async with request.app.state.db.begin() as conn:
+        rows = (await conn.execute(text("SELECT id::text, name, disabled FROM agents ORDER BY"
+                                        " name"))).all()
+    return [{"id": r[0], "name": r[1], "disabled": r[2]} for r in rows]
+
+
+# ---- upstreams and registry ---------------------------------------------------------------
+class UpstreamBody(Strict):
+    name: str = Field(pattern=r"^[a-z0-9]{1,32}$")
+    command: str = Field(min_length=1, max_length=256)
+    args: list[str] = Field(default_factory=list, max_length=32)
+    env_names: list[str] = Field(default_factory=list, max_length=32)
+
+
+@router.post("/v1/upstreams", status_code=201)
+async def register_upstream(body: UpstreamBody, request: Request,
+                            op: Operator = Depends(authz("admin"))) -> dict[str, str]:
+    uid = await registry.register_upstream(request.app.state.db, op.id, body.name, body.command,
+                                           body.args, body.env_names)
+    await request.app.state.start_upstream(body.name, body.command, body.args, body.env_names)
+    return {"id": uid, "name": body.name}
+
+
+@router.get("/v1/upstreams")
+async def list_upstreams(request: Request, op: Operator = Depends(authz("admin", "auditor",
+                                                                         "task_issuer"))
+                         ) -> dict[str, Any]:
+    return {"health": request.app.state.pool.health(),
+            "tools": await registry.list_registry(request.app.state.db)}
+
+
+class PinBody(Strict):
+    description: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/v1/upstreams/tools/{qualified}/pin")
+async def pin_tool(qualified: str, body: PinBody, request: Request,
+                   op: Operator = Depends(authz("admin"))) -> dict[str, Any]:
+    try:
+        return await registry.pin_tool(request.app.state.db, op.id, qualified, body.description)
+    except registry.RegistryError as exc:
+        raise _fail(exc) from exc
+
+
+# ---- tasks --------------------------------------------------------------------------------
+class TaskBody(Strict):
+    agent_id: str
+    objective: str = Field(min_length=1, max_length=2000)
+    grant: dict[str, Any]
+
+
+@router.post("/v1/tasks", status_code=201)
+async def create_task(body: TaskBody, request: Request,
+                      idempotency_key: str | None = Header(default=None),
+                      op: Operator = Depends(authz("task_issuer"))) -> dict[str, Any]:
+    if not idempotency_key:
+        raise HTTPException(400, {"code": "idempotency_key_required"})
+    try:
+        return await task_svc.create_task(
+            request.app.state.db, request.app.state.settings, op.id, agent_id=body.agent_id,
+            objective=body.objective, grant_doc=body.grant, idempotency_key=idempotency_key)
+    except task_svc.TaskError as exc:
+        raise _fail(exc) from exc
+
+
+@router.get("/v1/tasks")
+async def list_tasks(request: Request, op: Operator = Depends(authz(*ALL))
+                     ) -> list[dict[str, Any]]:
+    return await task_svc.list_tasks(request.app.state.db)
+
+
+@router.get("/v1/tasks/{task_id}")
+async def get_task(task_id: str, request: Request, op: Operator = Depends(authz(*ALL))
+                   ) -> dict[str, Any]:
+    try:
+        return await task_svc.get_task(request.app.state.db, task_id)
+    except task_svc.TaskError as exc:
+        raise _fail(exc) from exc
+
+
+@router.get("/v1/tasks/{task_id}/calls")
+async def task_calls(task_id: str, request: Request, op: Operator = Depends(authz(*ALL))
+                     ) -> list[dict[str, Any]]:
+    async with request.app.state.db.begin() as conn:
+        rows = (await conn.execute(
+            text("SELECT id::text, seq, tool, state, error_code, duration_us, created_at::text,"
+                 " args_hash FROM tool_calls WHERE task_id = CAST(:t AS uuid) ORDER BY seq"),
+            {"t": task_id})).all()
+    return [{"id": r[0], "seq": r[1], "tool": r[2], "state": r[3], "error_code": r[4],
+             "duration_us": r[5], "created_at": r[6], "args_hash": r[7]} for r in rows]
+
+
+class RevokeBody(Strict):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/v1/tasks/{task_id}/revoke")
+async def revoke_task(task_id: str, body: RevokeBody, request: Request,
+                      op: Operator = Depends(authz("task_issuer"))) -> dict[str, Any]:
+    try:
+        res = await task_svc.revoke_task(request.app.state.db, op.id, task_id, body.reason)
+    except task_svc.TaskError as exc:
+        raise _fail(exc) from exc
+    res["in_flight_cancelled"] = request.app.state.gateway.cancel_task_calls(task_id)
+    return res
+
+
+@router.get("/v1/calls/{call_id}")
+async def get_call(call_id: str, request: Request, op: Operator = Depends(authz(*ALL))
+                   ) -> dict[str, Any]:
+    async with request.app.state.db.begin() as conn:
+        c = (await conn.execute(
+            text("SELECT id::text, task_id::text, seq, tool, args_normalized, args_hash, state,"
+                 " error_code, result_hash, result_bytes, duration_us, created_at::text,"
+                 " trace_id FROM tool_calls WHERE id = CAST(:i AS uuid)"), {"i": call_id}
+        )).one_or_none()
+        if c is None:
+            raise HTTPException(404, {"code": "call_not_found"})
+        decs = (await conn.execute(
+            text("SELECT phase, outcome, reasons, input, policy_version_id::text, ir_hash,"
+                 " evaluator_version FROM decisions WHERE tool_call_id = CAST(:i AS uuid)"
+                 " ORDER BY phase DESC"), {"i": call_id})).all()
+        ev = (await conn.execute(
+            text("SELECT min(seq), max(seq) FROM events WHERE call_id = CAST(:i AS uuid)"),
+            {"i": call_id})).one()
+    return {"id": c[0], "task_id": c[1], "seq": c[2], "tool": c[3], "arguments": c[4],
+            "args_hash": c[5], "state": c[6], "error_code": c[7], "result_hash": c[8],
+            "result_bytes": c[9], "duration_us": c[10], "created_at": c[11], "trace_id": c[12],
+            "decisions": [{"phase": d[0], "outcome": d[1], "reasons": d[2], "input": d[3],
+                           "policy_version_id": d[4], "ir_hash": d[5], "evaluator_version": d[6]}
+                          for d in decs],
+            "evidence": {"first_seq": ev[0], "last_seq": ev[1]}}
+
+
+# ---- approvals ----------------------------------------------------------------------------
+class DecisionBody(Strict):
+    decision: str
+    note: str = Field(default="", max_length=1000)
+
+
+@router.get("/v1/approvals")
+async def list_approvals(request: Request, state: str | None = Query(default=None),
+                         op: Operator = Depends(authz("approver", "auditor", "admin",
+                                                      "task_issuer"))) -> list[dict[str, Any]]:
+    return await approval_svc.list_approvals(request.app.state.db, state)
+
+
+@router.get("/v1/approvals/{approval_id}")
+async def get_approval(approval_id: str, request: Request,
+                       op: Operator = Depends(authz("approver", "auditor", "admin",
+                                                    "task_issuer"))) -> dict[str, Any]:
+    try:
+        return await approval_svc.get_approval(request.app.state.db, approval_id)
+    except approval_svc.ApprovalError as exc:
+        raise _fail(exc) from exc
+
+
+@router.post("/v1/approvals/{approval_id}/decision")
+async def decide_approval(approval_id: str, body: DecisionBody, request: Request,
+                          op: Operator = Depends(authz("approver"))) -> dict[str, Any]:
+    try:
+        return await approval_svc.decide(request.app.state.db, request.app.state.settings,
+                                         op.id, approval_id, body.decision, body.note)
+    except approval_svc.ApprovalError as exc:
+        raise _fail(exc) from exc
+
+
+# ---- policies -----------------------------------------------------------------------------
+class PolicyBody(Strict):
+    key: str = Field(pattern=r"^[a-z0-9_.-]{1,64}$")
+    document: dict[str, Any]
+
+
+class PolicyUpdate(Strict):
+    document: dict[str, Any]
+
+
+class PolicyTest(Strict):
+    name: str = Field(min_length=1, max_length=100)
+    input: dict[str, Any]
+    expected_outcome: str
+
+
+class PublishBody(Strict):
+    require_tests_pass: bool = False
+
+
+def _pol(fn: Any) -> Any:
+    async def run(*a: Any, **k: Any) -> Any:
+        try:
+            return await fn(*a, **k)
+        except policy_svc.PolicyError as exc:
+            raise _fail(exc) from exc
+    return run
+
+
+@router.post("/v1/policies", status_code=201)
+async def create_policy(body: PolicyBody, request: Request,
+                        op: Operator = Depends(authz("policy_author"))) -> dict[str, Any]:
+    return await policy_svc.create_draft(request.app.state.db, op.id, body.key, body.document)
+
+
+@router.get("/v1/policies")
+async def list_policies(request: Request, op: Operator = Depends(authz(*ALL))
+                        ) -> list[dict[str, Any]]:
+    return await policy_svc.list_versions(request.app.state.db)
+
+
+@router.get("/v1/policies/{pid}")
+async def get_policy(pid: str, request: Request, op: Operator = Depends(authz(*ALL))
+                     ) -> dict[str, Any]:
+    return await _pol(policy_svc.get_version)(request.app.state.db, pid)
+
+
+@router.put("/v1/policies/{pid}")
+async def update_policy(pid: str, body: PolicyUpdate, request: Request,
+                        op: Operator = Depends(authz("policy_author"))) -> dict[str, Any]:
+    issues = await _pol(policy_svc.update_draft)(request.app.state.db, op.id, pid, body.document)
+    return {"issues": issues}
+
+
+@router.post("/v1/policies/{pid}/validate")
+async def validate_policy(pid: str, request: Request,
+                          op: Operator = Depends(authz("policy_author", "policy_publisher"))
+                          ) -> dict[str, Any]:
+    return await _pol(policy_svc.validate)(request.app.state.db, pid)
+
+
+@router.post("/v1/policies/{pid}/tests", status_code=201)
+async def add_policy_test(pid: str, body: PolicyTest, request: Request,
+                          op: Operator = Depends(authz("policy_author"))) -> dict[str, bool]:
+    await _pol(policy_svc.add_test)(request.app.state.db, pid, body.name, body.input,
+                                    body.expected_outcome)
+    return {"ok": True}
+
+
+@router.post("/v1/policies/{pid}/run-tests")
+async def run_policy_tests(pid: str, request: Request,
+                           op: Operator = Depends(authz("policy_author", "policy_publisher"))
+                           ) -> dict[str, Any]:
+    return await _pol(policy_svc.run_tests)(request.app.state.db, pid)
+
+
+@router.post("/v1/policies/{pid}/publish")
+async def publish_policy(pid: str, body: PublishBody, request: Request,
+                         op: Operator = Depends(authz("policy_publisher"))) -> dict[str, Any]:
+    return await _pol(policy_svc.publish)(request.app.state.db, op.id, pid,
+                                          body.require_tests_pass)
+
+
+class ActivateBody(Strict):
+    policy_version_id: str
+
+
+@router.post("/v1/policy-activations")
+async def activate_policy(body: ActivateBody, request: Request,
+                          op: Operator = Depends(authz("policy_publisher"))) -> dict[str, Any]:
+    return await _pol(policy_svc.activate)(request.app.state.db, op.id,
+                                           body.policy_version_id)
+
+
+# ---- events, metrics, health, evidence, alerts --------------------------------------------
+@router.get("/v1/events")
+async def list_events(request: Request, after: int = Query(default=0, ge=0),
+                      limit: int = Query(default=100, ge=1, le=500),
+                      task_id: str | None = None, type: str | None = None,
+                      op: Operator = Depends(authz(*ALL))) -> list[dict[str, Any]]:
+    clauses = ["seq > :after"]
+    params: dict[str, Any] = {"after": after, "limit": limit}
+    if task_id:
+        clauses.append("task_id = CAST(:task AS uuid)")
+        params["task"] = task_id
+    if type:
+        clauses.append("type = :type")
+        params["type"] = type
+    where = " AND ".join(clauses)
+    sql = f"SELECT envelope FROM events WHERE {where} ORDER BY seq LIMIT :limit"  # noqa: S608
+    async with request.app.state.db.begin() as conn:
+        rows = (await conn.execute(text(sql), params)).all()
+    return [r[0] for r in rows]
+
+
+@router.get("/v1/events/stream")
+async def events_stream(request: Request, after: int = Query(default=0, ge=0),
+                        task_id: str | None = None,
+                        last_event_id: str | None = Header(default=None),
+                        op: Operator = Depends(authz(*ALL))) -> StreamingResponse:
+    cursor = after
+    if last_event_id and last_event_id.isdigit():
+        cursor = max(cursor, int(last_event_id))
+    return StreamingResponse(
+        stream_events(request.app.state.db, request.app.state.hub, cursor, task_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@router.get("/v1/metrics/summary")
+async def metrics_summary(request: Request, window_minutes: int = Query(default=15, ge=1, le=1440),
+                          op: Operator = Depends(authz(*ALL))) -> dict[str, Any]:
+    async with request.app.state.db.begin() as conn:
+        outcomes = (await conn.execute(
+            text("SELECT state, count(*) FROM tool_calls WHERE created_at > now() -"
+                 " make_interval(mins => :m) GROUP BY state"), {"m": window_minutes})).all()
+        lat = (await conn.execute(
+            text("SELECT count(duration_us), percentile_cont(0.5) WITHIN GROUP (ORDER BY"
+                 " duration_us), percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_us),"
+                 " percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_us) FROM tool_calls"
+                 " WHERE duration_us IS NOT NULL AND created_at > now() - make_interval(mins =>"
+                 " :m)"), {"m": window_minutes})).one()
+        active = (await conn.execute(text("SELECT count(*) FROM tasks WHERE state = 'active'"
+                                          ))).scalar_one()
+        pending = (await conn.execute(text("SELECT count(*) FROM approvals WHERE state ="
+                                           " 'pending'"))).scalar_one()
+        head = (await conn.execute(text("SELECT last_seq FROM ledger_state"))).scalar_one()
+    def us(v: Any) -> float | None:
+        return None if v is None else float(v)
+    return {"window_minutes": window_minutes, "calls_by_state": {r[0]: r[1] for r in outcomes},
+            "latency_us": {"samples": lat[0], "p50": us(lat[1]), "p95": us(lat[2]),
+                           "p99": us(lat[3])},
+            "active_tasks": active, "pending_approvals": pending, "ledger_head": head}
+
+
+@router.get("/v1/health/live", dependencies=[Depends(public())])
+async def live() -> dict[str, bool]:
+    return {"ok": True}
+
+
+@router.get("/v1/health/ready", dependencies=[Depends(public())])
+async def ready(request: Request) -> JSONResponse:
+    st = request.app.state
+    checks: dict[str, dict[str, Any]] = {}
+    db_ok = await st.db.ping()
+    checks["database"] = {"ok": db_ok}
+    age = None
+    if db_ok:
+        try:
+            async with st.db.begin() as conn:
+                await conn.execute(text("SELECT 1 FROM ledger_state"))
+                age = await evidence.checkpoint_age_seconds(conn)
+                pend = await evidence.pending_events(conn)
+            checks["ledger"] = {"ok": True}
+            stale = pend > 0 and age is not None and age > st.settings.checkpoint_idle_s * 12
+            checks["signer"] = {"ok": st.signer is not None and not stale,
+                                "key_id": st.signer.key_id, "checkpoint_age_s": age,
+                                "pending_events": pend}
+        except Exception:
+            checks["ledger"] = {"ok": False}
+    for name, h in st.pool.health().items():
+        checks[f"upstream:{name}"] = {"ok": h["state"] == "ready", **h}
+    ok = all(c["ok"] for c in checks.values())
+    return JSONResponse({"ok": ok, "checks": checks}, status_code=200 if ok else 503)
+
+
+@router.get("/v1/alerts")
+async def alerts(request: Request, op: Operator = Depends(authz(*ALL))) -> list[dict[str, Any]]:
+    async with request.app.state.db.begin() as conn:
+        rows = (await conn.execute(text(
+            "SELECT id::text, rule, severity, message, state, first_event_seq, created_at::text"
+            " FROM alerts ORDER BY created_at DESC LIMIT 200"))).all()
+    return [{"id": r[0], "rule": r[1], "severity": r[2], "message": r[3], "state": r[4],
+             "first_event_seq": r[5], "created_at": r[6]} for r in rows]
+
+
+@router.post("/v1/alerts/{alert_id}/ack")
+async def ack_alert(alert_id: str, request: Request,
+                    op: Operator = Depends(authz("admin", "approver", "task_issuer"))
+                    ) -> dict[str, bool]:
+    async with request.app.state.db.begin() as conn:
+        hit = (await conn.execute(
+            text("UPDATE alerts SET state = 'acknowledged', acked_by = CAST(:o AS uuid),"
+                 " acked_at = now() WHERE id = CAST(:i AS uuid) AND state = 'open' RETURNING id"),
+            {"o": op.id, "i": alert_id})).first()
+    if hit is None:
+        raise HTTPException(409, {"code": "alert_not_open"})
+    return {"ok": True}
+
+
+class ExportBody(Strict):
+    task_id: str | None = None
+    from_seq: int = Field(default=1, ge=1)
+    to_seq: int | None = Field(default=None, ge=1)
+
+
+@router.post("/v1/evidence/exports")
+async def export_evidence(body: ExportBody, request: Request,
+                          op: Operator = Depends(authz("auditor", "admin"))) -> Response:
+    data = await evidence.export_bundle(request.app.state.db, request.app.state.signer,
+                                        from_seq=body.from_seq, to_seq=body.to_seq,
+                                        task_id=body.task_id, operator_id=op.id)
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="evidence-bundle.zip"'})
+
+
+@router.get("/v1/evidence/status")
+async def evidence_status(request: Request, op: Operator = Depends(authz(*ALL))
+                          ) -> dict[str, Any]:
+    async with request.app.state.db.begin() as conn:
+        row = (await conn.execute(text("SELECT ledger_id::text, last_seq, encode(last_hash,"
+                                       " 'hex') FROM ledger_state"))).one()
+        cp = (await conn.execute(text("SELECT seq_through, key_id, created_at::text FROM"
+                                      " evidence_checkpoints ORDER BY seq_through DESC LIMIT 1"
+                                      ))).one_or_none()
+        pending = await evidence.pending_events(conn)
+    return {"ledger_id": row[0], "length": row[1], "head_hash": row[2],
+            "last_checkpoint": None if cp is None else {"seq_through": cp[0], "key_id": cp[1],
+                                                        "created_at": cp[2]},
+            "pending_unsigned_events": pending,
+            "public_key": request.app.state.signer.public_hex,
+            "key_id": request.app.state.signer.key_id,
+            "limits": "Tamper-evident, not immutable. Truncation after the last checkpoint and "
+                      "a compromised signing key are not detectable. See ADR 0004."}
+
+
+@router.get("/metrics", dependencies=[Depends(public())])
+async def prometheus(request: Request, authorization: str | None = Header(default=None)
+                     ) -> Response:
+    from prometheus_client import generate_latest
+
+    token = request.app.state.metrics_token
+    if not token or authorization != f"Bearer {token}":
+        raise HTTPException(404)
+    async with request.app.state.db.begin() as conn:
+        metrics.LEDGER_LENGTH.set((await conn.execute(text("SELECT last_seq FROM ledger_state"
+                                                           ))).scalar_one())
+    for n, h in request.app.state.pool.health().items():
+        metrics.UPSTREAM_UP.labels(n).set(1 if h["state"] == "ready" else 0)
+    return Response(generate_latest(metrics.REGISTRY), media_type="text/plain; version=0.0.4")
+
+
+_ = json  # json is used by dependents importing from this module
