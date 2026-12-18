@@ -1,0 +1,19 @@
+# Gateway (Module 01): Tasks
+
+Nothing started. Check a box only after implementation and a passing CI run. Depends on slice milestones M2, M3b, M4, M5 for the pure cores, persistence and authorization.
+
+- [ ] T-GW-01 **Spike.** Using mcp 2.x in CI, prove with a real client: (1) a `tools/call` interception hook, (2) per-request authentication context, (3) stateless mode with denial errors, (4) cancellation propagation. Commit findings to `docs/adr/` as an amendment or new ADR. If it fails, decide the mcp 1.x fallback by ADR before continuing. Verify: spike test file passes in CI and findings recorded.
+- [ ] T-GW-02 Auth middleware: bearer extraction, hash lookup, state mapping, body limit while streaming. Verify: GW-01, GW-08 (body).
+- [ ] T-GW-03 Upstream filesystem server (SDK, fixtures root, symlink and traversal safe by `realpath` containment). Verify: SDK client tests plus direct negative tests against the upstream.
+- [ ] T-GW-04 Upstream postgres server (SDK, allow-listed tables and columns, parameterized SQL, `ab_upstream` role). Verify: SDK client tests, injection corpus.
+- [ ] T-GW-05 Registry and `UpstreamManager`: discovery, pin, quarantine, reconnect backoff, health. Verify: GW-05, GW-07, GW-12.
+- [ ] T-GW-06 `handle_list_tools`. Verify: GW-02, GW-03.
+- [ ] T-GW-07 `handle_call` pipeline integrated with authorization, guardrails, ledger. Verify: GW-04, GW-06, GW-08, E2E-01, E2E-02.
+- [ ] T-GW-08 Result validation, caps, content type filter. Verify: GW-09, GR-07 (size).
+- [ ] T-GW-09 Startup recovery. Verify: GW-11.
+- [ ] T-GW-10 Secret canary and structural import tests. Verify: GW-10, NF-05.
+- [ ] T-GW-11 Compose network placement and agent harness (`tools/ab-agent`). Verify: E2E-06.
+- [ ] T-GW-12 Metrics, spans, events. Verify: assertions on `/metrics` and event types in integration tests.
+- [ ] T-GW-13 Operator routes and UI for the upstream registry. Verify: Playwright (after M9 shell exists).
+- [ ] T-GW-14 Overhead benchmark. Verify: NF-01 reported with method.
+- [ ] T-GW-15 Update `docs/security/` with the gateway threat model and limits. Verify: docs validation and review.

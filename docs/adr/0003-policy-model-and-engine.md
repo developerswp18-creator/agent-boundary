@@ -20,7 +20,7 @@ Every tool call needs a deterministic allow, deny or require-approval decision. 
 
 Option B for the vertical slice. Policies are versioned, immutable, typed JSON documents (`schema: 1`). The evaluator is a pure function `evaluate(policy_ir, decision_input) -> decision` with no clock, network or randomness. Time and other context arrive inside `decision_input`.
 
-Decision semantics: default deny; any matching `deny` rule wins; otherwise any matching `require_approval` rule wins unless satisfied by a bound approval; otherwise an `allow` match is required. Grant constraints are intersected with policy (both layers must allow).
+Decision semantics: default deny; any matching `deny` rule wins; otherwise any matching `require_approval` rule wins unless satisfied by a bound approval; otherwise an `allow` match is required. A `require_approval` rule whose bound approval is present counts as an allow, so a rule requiring approval does not need a companion allow rule. Grant constraints are intersected with policy (both layers must allow).
 
 Option C (Rego export plus OPA as an independent oracle in property tests) is planned for P1 in the verification laboratory. It is not a production dependency.
 
