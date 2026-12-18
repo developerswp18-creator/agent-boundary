@@ -65,6 +65,45 @@ async def _init_db() -> None:
         await engine.dispose()
 
 
+async def _rotate(username: str, password: str) -> int:
+    db = _db()
+    try:
+        return await operators.rotate_password(db, username, password)
+    finally:
+        await db.dispose()
+
+
+async def _revoke(username: str) -> int:
+    db = _db()
+    try:
+        return await operators.revoke_sessions(db, username)
+    finally:
+        await db.dispose()
+
+
+async def _rotate_dev(out: Path) -> list[str]:
+    """Rotate every dev-* operator. Writes new credentials to a NEW file (never overwrites)."""
+    from sqlalchemy import text
+
+    db = _db()
+    lines: list[str] = []
+    try:
+        async with db.begin() as conn:
+            names = [r[0] for r in (await conn.execute(text(
+                "SELECT username FROM operators WHERE username LIKE 'dev-%' ORDER BY username"
+            ))).all()]
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # refuse to overwrite
+        with os.fdopen(fd, "w") as f:
+            for name in names:
+                pw = secrets.token_urlsafe(18)
+                await operators.rotate_password(db, name, pw, actor="rotate-dev-credentials")
+                f.write(f"{name}\t{pw}\n")
+                lines.append(name)
+    finally:
+        await db.dispose()
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ab-admin")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -75,6 +114,13 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--roles", required=True, help="comma separated")
     b = sub.add_parser("bootstrap-dev", help="create one dev operator per role (dev only)")
     b.add_argument("--out", type=Path, required=True, help="file to receive credentials (0600)")
+    rp = sub.add_parser("rotate-password", help="new password from AB_ADMIN_PASSWORD or a prompt")
+    rp.add_argument("username")
+    rs = sub.add_parser("revoke-sessions", help="end all sessions of an operator")
+    rs.add_argument("username")
+    rd = sub.add_parser("rotate-dev-credentials",
+                        help="new random passwords for all dev-* operators (dev only)")
+    rd.add_argument("--out", type=Path, required=True, help="new file for credentials (0600)")
     sub.add_parser("check-config", help="validate environment configuration")
     sub.add_parser("init-db", help="enable login for the ab_app role (owner connection)")
     args = ap.parse_args(argv)
@@ -85,6 +131,14 @@ def main(argv: list[str] | None = None) -> int:
         pw = os.environ.get("AB_ADMIN_PASSWORD") or getpass.getpass("password: ")
         oid = asyncio.run(_create(args.username, set(args.roles.split(",")), pw))
         print(oid)
+    elif args.cmd == "rotate-password":
+        pw = os.environ.get("AB_ADMIN_PASSWORD") or getpass.getpass("new password: ")
+        print(f"rotated; {asyncio.run(_rotate(args.username, pw))} session(s) revoked")
+    elif args.cmd == "revoke-sessions":
+        print(f"{asyncio.run(_revoke(args.username))} session(s) revoked")
+    elif args.cmd == "rotate-dev-credentials":
+        names = asyncio.run(_rotate_dev(args.out))
+        print(f"rotated {len(names)} operators; new credentials in {args.out} (not printed)")
     elif args.cmd == "bootstrap-dev":
         asyncio.run(_bootstrap_dev(args.out))
         print(f"credentials written to {args.out}")

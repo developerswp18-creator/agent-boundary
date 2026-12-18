@@ -93,6 +93,11 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        from agent_boundary.observability import redaction
+
+        redaction.install()
+        for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+            redaction.install(logging.getLogger(name))
         async with db.begin() as conn:
             await signer.register(conn)
             rows = (await conn.execute(text("SELECT name, command, args, env_names FROM"
