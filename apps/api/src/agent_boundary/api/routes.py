@@ -110,15 +110,23 @@ class UpstreamBody(Strict):
     command: str = Field(min_length=1, max_length=256)
     args: list[str] = Field(default_factory=list, max_length=32)
     env_names: list[str] = Field(default_factory=list, max_length=32)
+    confirm_change: bool = False
 
 
 @router.post("/v1/upstreams", status_code=201)
 async def register_upstream(body: UpstreamBody, request: Request,
-                            op: Operator = Depends(authz("admin"))) -> dict[str, str]:
-    uid = await registry.register_upstream(request.app.state.db, op.id, body.name, body.command,
-                                           body.args, body.env_names)
-    await request.app.state.start_upstream(body.name, body.command, body.args, body.env_names)
-    return {"id": uid, "name": body.name}
+                            op: Operator = Depends(authz("admin"))) -> dict[str, Any]:
+    try:
+        res = await registry.register_upstream(
+            request.app.state.db, op.id, body.name, body.command, body.args, body.env_names,
+            body.confirm_change)
+    except registry.RegistryError as exc:
+        raise _fail(exc) from exc
+    pool = request.app.state.pool
+    if res["changed"] or body.name not in pool.conns:
+        await request.app.state.start_upstream(body.name, body.command, body.args,
+                                               body.env_names)
+    return {**res, "name": body.name}
 
 
 @router.get("/v1/upstreams")
@@ -131,13 +139,16 @@ async def list_upstreams(request: Request, op: Operator = Depends(authz("admin",
 
 class PinBody(Strict):
     description: str = Field(min_length=1, max_length=1000)
+    schema_hash: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    acknowledge_change: bool = False
 
 
 @router.post("/v1/upstreams/tools/{qualified}/pin")
 async def pin_tool(qualified: str, body: PinBody, request: Request,
                    op: Operator = Depends(authz("admin"))) -> dict[str, Any]:
     try:
-        return await registry.pin_tool(request.app.state.db, op.id, qualified, body.description)
+        return await registry.pin_tool(request.app.state.db, op.id, qualified, body.description,
+                                       body.schema_hash, body.acknowledge_change)
     except registry.RegistryError as exc:
         raise _fail(exc) from exc
 

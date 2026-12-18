@@ -190,11 +190,19 @@ class Stack:
         ):
             await self.ops["admin"].ok("POST", "/v1/upstreams", json={
                 "name": name, "command": sys.executable, "args": ["-m", mod], "env_names": env})
-        for tool, desc in TOOL_DESCRIPTIONS.items():
-            await self.ops["admin"].ok("POST", f"/v1/upstreams/tools/{tool}/pin",
-                                       json={"description": desc})
+        await self.pin_all()
         self.agent_id = (await self.ops["issuer"].ok(
             "POST", "/v1/agents", json={"name": f"test-agent-{sfx}"}))["id"]
+
+    async def pin_all(self, acknowledge: bool = False) -> None:
+        """Review (read the observed hash) and pin every known tool."""
+        reg = await self.ops["admin"].ok("GET", "/v1/upstreams")
+        seen = {t["tool"]: t for t in reg["tools"]}
+        for tool, desc in TOOL_DESCRIPTIONS.items():
+            r = await self.ops["admin"].req("POST", f"/v1/upstreams/tools/{tool}/pin", json={
+                "description": desc, "schema_hash": seen[tool]["observed_hash"],
+                "acknowledge_change": acknowledge})
+            assert r.status_code == 200, r.text
 
     async def publish_policy(self, doc: dict[str, Any], key: str = "e2e") -> str:
         d = await self.ops["author"].ok("POST", "/v1/policies", json={"key": key, "document": doc})
