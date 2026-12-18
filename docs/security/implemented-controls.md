@@ -65,3 +65,12 @@ NF-02 (event to browser latency) and NF-03 (verifier throughput) are not measure
 - Narrative: static alternative under reduced motion and without WebGL; no request to `/v1`; module chips generated from `docs/product/capability-status.json`. Frame times are captured on a CI runner with software rendering and are not a performance claim (run 50234961320 logged p50 16.7 ms, p95 50 to 83 ms in two runs).
 
 **Known gaps:** the Content-Security-Policy still allows `unsafe-inline` scripts (no nonce). Color contrast on the narrative has not been audited. The Monaco editor and visual policy composer are not built. GPU resource disposal on unmount (NR-06) and real-hardware frame budgets (NR-05) are not verified. Keyboard-only scripts exist for the narrative controls, not for every operational view.
+
+## Phase 004 additions
+
+- Execution-time authority, durable concurrency, stale-only recovery, signing-overdue gate: see [`authorization-guarantees.md`](authorization-guarantees.md).
+- Tool pinning needs the reviewed hash plus acknowledgement for changes; identical registrations are no-ops (`test_pin_requires_the_reviewed_hash_and_is_idempotent`, `test_changing_an_upstream_definition_requires_explicit_confirmation`, drift test).
+- A policy with zero saved tests is `not_tested` (`test_zero_tests_is_not_tested_and_cannot_gate_a_publish`, Playwright "Not tested, never success").
+- The analyzer reports label-dependent rules as `not_analyzable` with the condition names and adds `possibly_shadowed_allow` / `possible_overlap`; it never claims a conflict-free result for them (`test_label_dependent_deny_is_explicitly_uncertain_not_conflict_free`).
+- Credential rotation, session revocation, log redaction and a tracked-file secret scan: see [`../operations/credentials.md`](../operations/credentials.md).
+- Known measurement variance: NF-01 overhead p95 was 64.7 ms in one CI run and 8.4 to 10.0 ms in all others, including two reruns of that same commit. The target (50 ms) was not changed.
