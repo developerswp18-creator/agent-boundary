@@ -1,0 +1,56 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { api, ApiError, setCsrf, type Me } from "@/lib/api";
+
+type LoginResult = { username: string; roles: string[]; csrf_token: string };
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<LoginResult>("/v1/auth/login", {
+        json: { username: String(form.get("username")), password: String(form.get("password")) },
+      });
+      setCsrf(res.csrf_token);
+      router.replace("/app");
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? "Invalid username or password." : "Sign-in failed. The service may be unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main id="main" className="card login">
+      <h1>Sign in</h1>
+      <p className="muted">Operator access to the Agent Boundary control plane.</p>
+      <form onSubmit={submit}>
+        <label htmlFor="username">Username</label>
+        <input id="username" name="username" autoComplete="username" required minLength={3} />
+        <label htmlFor="password">Password</label>
+        <input id="password" name="password" type="password" autoComplete="current-password" required />
+        <div className="row" style={{ marginTop: "1rem" }}>
+          <button className="primary" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </div>
+        {error && (
+          <p className="err" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    </main>
+  );
+}
+
+export type { Me };
