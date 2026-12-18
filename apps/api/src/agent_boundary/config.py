@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AB_", extra="ignore")
 
-    database_url: str
+    database_url: str = ""
     signing_key_file: Path
     session_secret_file: Path | None = None
     fixtures_root: Path | None = None
@@ -33,6 +33,19 @@ class Settings(BaseSettings):
     checkpoint_every: int = Field(default=100, gt=0)
     checkpoint_idle_s: float = Field(default=5.0, gt=0)
     signer_stale_after_s: float = Field(default=60.0, gt=0)
+    @model_validator(mode="before")
+    @classmethod
+    def _resolve_database_url(cls, data: dict) -> dict:
+        """Fill the URL from the shared resolver unless one was given explicitly."""
+        if not data.get("database_url"):
+            from agent_boundary.runtime_config import ConfigError, app_database_url, sanitize
+
+            try:
+                data = {**data, "database_url": app_database_url()}
+            except ConfigError as exc:
+                raise ValueError(sanitize(str(exc))) from None
+        return data
+
     sweep_interval_s: float = Field(default=10.0, gt=0)
     heartbeat_s: float = Field(default=5.0, gt=0)
     metrics_token: str | None = None

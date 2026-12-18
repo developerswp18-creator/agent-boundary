@@ -10,6 +10,7 @@ import secrets
 import sys
 from pathlib import Path
 
+from agent_boundary import runtime_config
 from agent_boundary.config import Settings
 from agent_boundary.evidence.checkpoint import generate_key_file
 from agent_boundary.persistence.db import Database
@@ -22,7 +23,7 @@ DEV_ROLES = {
 
 
 def _db() -> Database:
-    return Database(os.environ["AB_DATABASE_URL"])
+    return Database(runtime_config.app_database_url())
 
 
 async def _create(username: str, roles: set[str], password: str) -> str:
@@ -53,8 +54,8 @@ async def _init_db() -> None:
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    engine = create_async_engine(os.environ["AB_MIGRATION_DATABASE_URL"])
-    password = os.environ["AB_APP_DB_PASSWORD"]
+    engine = create_async_engine(runtime_config.owner_database_url())
+    password = runtime_config.app_password()
     try:
         async with engine.begin() as conn:
             # ALTER ROLE does not accept bind parameters; the password is quoted by the server.
@@ -104,7 +105,44 @@ async def _rotate_dev(out: Path) -> list[str]:
     return lines
 
 
+def _migrate() -> None:
+    """Apply migrations as the database owner (initialization only)."""
+    from pathlib import Path as P
+
+    from alembic import command
+    from alembic.config import Config
+
+    ini = P(__file__).resolve().parents[2] / "alembic.ini"
+    if not ini.exists():
+        raise runtime_config.ConfigError("alembic.ini not found next to the installed package")
+    cfg = Config(str(ini))
+    cfg.set_main_option("script_location", str(ini.parent / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", runtime_config.owner_database_url().replace("%", "%%"))
+    os.environ.pop("AB_MIGRATION_DATABASE_URL", None)  # env.py prefers it; use the resolved URL
+    command.upgrade(cfg, "head")
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Run a command. Configuration problems print a sanitized message and exit 2."""
+    try:
+        return _main(argv)
+    except runtime_config.ConfigError as exc:
+        print(f"configuration error: {runtime_config.sanitize(str(exc))}", file=sys.stderr)
+        if exc.missing:
+            print(f"missing: {', '.join(exc.missing)}", file=sys.stderr)
+        print("hint: run this inside the api container, for example: docker compose exec -T api "
+              "ab-admin <command>", file=sys.stderr)
+        return 2
+    except FileExistsError as exc:
+        print(f"error: refusing to overwrite existing file {exc.filename}", file=sys.stderr)
+        return 3
+    except Exception as exc:  # never print a raw driver message: it may echo connection details
+        print(f"error: {type(exc).__name__}: {runtime_config.sanitize(str(exc))[:300]}",
+              file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ab-admin")
     sub = ap.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("gen-key", help="create an Ed25519 signing key file (mode 0400)")
@@ -123,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     rd.add_argument("--out", type=Path, required=True, help="new file for credentials (0600)")
     sub.add_parser("check-config", help="validate environment configuration")
     sub.add_parser("init-db", help="enable login for the ab_app role (owner connection)")
+    sub.add_parser("migrate", help="apply database migrations (owner connection)")
     args = ap.parse_args(argv)
     if args.cmd == "gen-key":
         generate_key_file(args.path)
@@ -142,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "bootstrap-dev":
         asyncio.run(_bootstrap_dev(args.out))
         print(f"credentials written to {args.out}")
+    elif args.cmd == "migrate":
+        _migrate()
+        print("migrations applied")
     elif args.cmd == "init-db":
         asyncio.run(_init_db())
         print("ab_app role enabled")
