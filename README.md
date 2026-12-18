@@ -4,9 +4,9 @@ An execution control plane for autonomous AI agents: MCP-native governance, task
 
 ## Status
 
-**The backend vertical slice and the operational web application are implemented and verified in CI. The policy studio's visual composer is not built.**
+**The core vertical slice (backend, operational web app, visual policy composer, live verification) is implemented and verified in CI. See the task counts below.**
 
-What exists and is tested (CI run [50232852680](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680), 227 tests; independent live run [50232852740](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852740) against the compose stack):
+What exists and is tested (develop `b8bcb24`: [ci](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657626) 278 tests, [web](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657492) 17 Vitest and 22 Playwright, [live verification](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50270657425) run twice against the compose stack; counts from `python scripts/task_status.py`):
 
 - An MCP gateway on the official SDK (Streamable HTTP) with per-request task-token authentication, pinned tool schemas, drift quarantine, and a fail-closed call pipeline.
 - Task-scoped grants with expiry, revocation, budgets and a policy ceiling. Deterministic policy evaluator with guards, post-execution redaction, and human approvals bound to exact arguments.
@@ -16,7 +16,7 @@ What exists and is tested (CI run [50232852680](https://github.com/developerswp1
 
 - A Next.js web app: live timeline over SSE, tasks and issuance, call detail with decision explanation, approvals with exact arguments, policies (JSON editor), evidence export, topology, health and alerts, and a narrative page with custom shaders and a static fallback. Verified by 9 unit tests and 18 Playwright tests against the real stack (web run [50234961320](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)).
 
-Not built: the visual policy composer and Monaco editor, OpenTelemetry tracing, and modules 05, 07, 09, 10 and 12. See [`.kiro/specs/core-slice/tasks.md`](.kiro/specs/core-slice/tasks.md) for exact task state with CI evidence, and [`docs/security/implemented-controls.md`](docs/security/implemented-controls.md) for limits.
+Not built: Monaco editor, OpenTelemetry tracing, charts, the P1 evidence features, and modules 05, 07, 09, 10 and 12. Task reconciliation and workarounds: [`docs/engineering/task-reconciliation.md`](docs/engineering/task-reconciliation.md). See [`.kiro/specs/core-slice/tasks.md`](.kiro/specs/core-slice/tasks.md) for exact task state with CI evidence, and [`docs/security/implemented-controls.md`](docs/security/implemented-controls.md) for limits.
 
 ## Problem
 
@@ -71,8 +71,11 @@ Requirements: Docker with Compose, and [uv](https://docs.astral.sh/uv/) for host
 ./infra/dev-up.sh                      # generates throwaway secrets in .docker-data/, builds, starts the stack
 docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
 uv sync --all-packages --locked
-uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv   # independent end-to-end verification
+uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv \
+    --report live-report.md --json-report live-report.json   # preflight, idempotent, PASS/FAIL/SKIPPED/BLOCKED
 ```
+
+WSL notes, statuses and credential rotation: [`docs/operations/live-verification.md`](docs/operations/live-verification.md), [`docs/operations/credentials.md`](docs/operations/credentials.md).
 
 Run the test suite (needs PostgreSQL 16; the URL below is an example):
 
