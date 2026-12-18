@@ -449,8 +449,8 @@ async def ready(request: Request) -> JSONResponse:
                 await conn.execute(text("SELECT 1 FROM ledger_state"))
                 age = await evidence.checkpoint_age_seconds(conn)
                 pend = await evidence.pending_events(conn)
+                stale = await evidence.signing_stale(conn, st.settings.signer_stale_after_s)
             checks["ledger"] = {"ok": True}
-            stale = await evidence.signing_stale(conn, st.settings.signer_stale_after_s)
             checks["signer"] = {"ok": st.signer is not None and not stale,
                                 "key_id": st.signer.key_id, "checkpoint_age_s": age,
                                 "pending_events": pend}
