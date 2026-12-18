@@ -154,7 +154,7 @@ class Stack:
             allowed_hosts=["127.0.0.1:*", "localhost:*"],
             allowed_origins=["http://127.0.0.1:*", "http://localhost:*"],
             upstream_timeout_s=5.0, heartbeat_s=0.5, sweep_interval_s=0.5, approval_ttl_s=600,
-            checkpoint_every=50, checkpoint_idle_s=1.0, metrics_token="ci-metrics-token")
+            checkpoint_every=50, checkpoint_idle_s=1.0, signer_stale_after_s=30.0, metrics_token="ci-metrics-token")
         self.db = Database(db_url)
         self.root = create_app(self.settings)
         cfg = uvicorn.Config(self.root, host="127.0.0.1", port=0, log_level="warning",

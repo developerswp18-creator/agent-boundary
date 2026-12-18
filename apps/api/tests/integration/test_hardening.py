@@ -211,3 +211,41 @@ async def test_settings_default_to_safe_limits():
     s = Settings(database_url="postgresql+asyncpg://x:y@h/d", signing_key_file="/nonexistent")
     assert s.allow_self_approval is False and s.secure_cookies is True
     assert s.metrics_token is None and s.task_concurrency <= 64
+
+
+async def test_overdue_signing_fails_readiness_and_denies_calls_until_it_recovers(stack, monkeypatch):
+    """GR-11 / T-EV-08: with the signer unavailable the system stops accepting new work."""
+    import httpx
+    from agent_boundary.evidence import service
+
+    _, tok = await stack.new_task()
+    assert "ok" in await stack.call(tok, "filesystem__read_file", READ)  # healthy baseline
+
+    async def unavailable(*a, **k):
+        raise RuntimeError("signer unavailable")
+
+    monkeypatch.setattr(service, "create_checkpoint", unavailable)
+    stack.settings.signer_stale_after_s = 1.0
+    gw = stack.state.gateway
+    try:
+        # create an event that cannot be signed, then wait for it to become overdue
+        await stack.call(tok, "filesystem__read_file", READ)
+        await asyncio.sleep(2.5)
+        gw._signer_checked = 0.0  # drop the 1 s cache so the next call re-reads state
+        before = len(stack.upstream_requests())
+        r = await stack.call(tok, "filesystem__read_file", READ)
+        assert r["error"]["code"] == "service_unavailable"
+        assert len(stack.upstream_requests()) == before  # not executed
+        async with httpx.AsyncClient(base_url=stack.base) as c:
+            ready = await c.get("/v1/health/ready")
+        assert ready.status_code == 503 and ready.json()["checks"]["signer"]["ok"] is False
+    finally:
+        monkeypatch.undo()
+        stack.settings.signer_stale_after_s = 30.0
+    for _ in range(40):  # the real checkpoint loop catches up and the system recovers
+        await asyncio.sleep(0.5)
+        gw._signer_checked = 0.0
+        if "ok" in await stack.call(tok, "filesystem__read_file", READ):
+            break
+    else:
+        pytest.fail("system did not recover after signing resumed")

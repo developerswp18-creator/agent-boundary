@@ -158,3 +158,18 @@ def test_task_scoped_export_is_not_flagged_as_truncated(tmp_path):
     parts["events"] = [e for e in parts["events"] if e["envelope"]["seq"] in (2, 3, 4)]
     rep = verify_bundle(write(tmp_path, parts, contiguous=False))
     assert rep.ok, rep.first_failure
+
+
+@pytest.mark.parametrize("n", [10_000, 50_000])
+def test_verifier_throughput_is_measured_and_reported(tmp_path, n):
+    """NF-03: measured and printed, not a claim. Sanity bound only."""
+    import time
+
+    parts = build(n=n, cp_at=(n // 2, n))
+    d = write(tmp_path, parts)
+    t = time.perf_counter()
+    rep = verify_bundle(d)
+    dt = time.perf_counter() - t
+    assert rep.ok and rep.events == n
+    print(f"BENCH NF-03 verifier: {n} events in {dt:.2f}s = {n / dt:,.0f} events/s")
+    assert n / dt > 1000

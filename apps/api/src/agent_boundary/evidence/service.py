@@ -83,6 +83,18 @@ async def checkpoint_age_seconds(conn: AsyncConnection) -> float | None:
     return None if row is None else float(row)
 
 
+async def signing_stale(conn: AsyncConnection, stale_after_s: float) -> bool:
+    """True if events are waiting for a checkpoint that is overdue (signer likely unavailable).
+
+    The ledger keeps chaining without a signer, but unsigned history that grows unbounded
+    weakens the evidence, so the gateway refuses new work until signing recovers.
+    """
+    return bool((await conn.execute(text(
+        "SELECT EXISTS (SELECT 1 FROM events WHERE type <> 'evidence.checkpoint' AND seq >"
+        " COALESCE((SELECT max(seq_through) FROM evidence_checkpoints), 0) AND created_at <"
+        " now() - make_interval(secs => :s))"), {"s": stale_after_s})).scalar_one())
+
+
 async def idle_seconds(conn: AsyncConnection) -> float:
     row = (
         await conn.execute(

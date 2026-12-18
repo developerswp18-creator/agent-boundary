@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from agent_boundary.config import Settings
 from agent_boundary.domain.binding import args_hash, binding_hash
 from agent_boundary.domain.states import CALL_TRANSITIONS, CallState, transition
+from agent_boundary.evidence import service as evidence_service
 from agent_boundary.gateway import results
 from agent_boundary.gateway.upstreams import (
     UpstreamFailureError,
@@ -85,6 +86,8 @@ class Gateway:
         self._inflight: dict[str, int] = {}
         self._running: dict[str, set[asyncio.Task[Any]]] = {}
         self.overhead_samples: deque[float] = deque(maxlen=2000)
+        self._signer_checked = 0.0
+        self._signer_stale = False
 
     # ---- listing -------------------------------------------------------------------------
     async def list_tools(self, ctx: TaskContext) -> list[dict[str, Any]]:
@@ -167,6 +170,9 @@ class Gateway:
             if state != "active":
                 return await self._deny(conn, ctx, call_id, trace,
                                         STATE_CODE.get(state, "task_not_active"))
+            if await self._signing_overdue(conn):
+                return await self._deny(conn, ctx, call_id, trace, "service_unavailable",
+                                        {"reason": "evidence_signing_overdue"})
             # Concurrency is counted from durable state under the task row lock, so the limit
             # holds across worker processes. The in-process counter is only a cheap pre-check.
             running = (await conn.execute(
@@ -305,6 +311,15 @@ class Gateway:
         # ---- phase C: post-execution guardrail and delivery ----
         return await self._post(ctx, call_id, trace, raw_name, nargs, labels, ahash, res.text,
                                 res.raw_bytes, started)
+
+    async def _signing_overdue(self, conn: AsyncConnection) -> bool:
+        """Cached for one second so the check costs at most one query per second."""
+        now = time.monotonic()
+        if now - self._signer_checked >= 1.0:
+            self._signer_stale = await evidence_service.signing_stale(
+                conn, self.settings.signer_stale_after_s)
+            self._signer_checked = now
+        return self._signer_stale
 
     async def _authority_lost(self, task_id: str) -> str | None:
         """Execution-time check: error code if the task can no longer authorize a dispatch.
