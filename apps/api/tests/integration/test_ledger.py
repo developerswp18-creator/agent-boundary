@@ -178,3 +178,24 @@ async def test_export_is_recorded_as_evidence(db, signer, tmp_path):
         n = (await conn.execute(text("SELECT count(*) FROM events WHERE type='evidence.exported'"
                                      ))).scalar_one()
     assert n >= 1
+
+
+async def test_checkpoint_loop_signs_pending_events_without_an_export(db, signer):
+    stop = asyncio.Event()
+    loop = asyncio.create_task(service.checkpoint_loop(db, signer, every=10_000, idle_s=1.0,
+                                                       stop=stop))
+    try:
+        async with db.begin() as conn:
+            await ledger.append(conn, [ev(99)])
+            top = (await conn.execute(text("SELECT last_seq FROM ledger_state"))).scalar_one()
+        for _ in range(40):
+            await asyncio.sleep(0.5)
+            async with db.begin() as conn:
+                covered = (await conn.execute(text(
+                    "SELECT coalesce(max(seq_through), 0) FROM evidence_checkpoints"))).scalar_one()
+            if covered >= top:
+                break
+        assert covered >= top  # signed by the idle rule, not by an export
+    finally:
+        stop.set()
+        await asyncio.wait_for(loop, 10)

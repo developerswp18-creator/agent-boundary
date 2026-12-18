@@ -167,3 +167,16 @@ Prometheus metrics named in the module specs. OpenTelemetry tracing with a root 
 ## 13. Test plan summary
 
 Unit and property tests for pure cores (M3). Integration tests with PostgreSQL service container and real SDK client and servers (M4..M8). Security negative tests listed per criterion. Playwright e2e for the command center (M9). Benchmarks NF-01..NF-04 reported. Live procedures per `live-verification-plan.md`.
+
+## 14. Implementation notes (deviations from the design above)
+
+Recorded after the backend was built and verified (CI run 50232852680).
+
+- **Ledger lock.** Writers serialize on the `ledger_state` row (`SELECT ... FOR UPDATE`), not on an advisory lock. Same guarantee (gap-free sequence, atomic with the caller's transaction), one fewer mechanism.
+- **Errors are MCP tool results.** Denials, holds and failures are returned as a `CallToolResult` with `isError: true` and a JSON body `{"error": {"code", "message", ...}}`, so every MCP client surfaces them. They are not JSON-RPC errors. Authentication failures are HTTP 401 before MCP processing.
+- **Token lifetime.** A task token is recognized for 24 hours after the task ends, so late calls get a recorded `task_expired` or `task_not_active` denial instead of an unattributable 401. Acceptance criteria GW-01, AZ-03 and AZ-04 were reworded accordingly.
+- **No clamping.** A `limit` above the grant or policy maximum is denied (`limit_exceeds_grant`, `limit_exceeds_policy`), not clamped, so the approved arguments equal the executed arguments.
+- **Extra events.** `toolcall.denied`, `toolcall.held`, `toolcall.failed`, `toolcall.completed`, `agent.registered`, `policy.drafted` and `operator.created` exist in addition to the list in section 5.
+- **Budget accounting.** Every attempt that reaches an active task consumes one unit, including denied, held and retried calls.
+- **Metrics endpoint.** `/metrics` returns 404 unless `AB_METRICS_TOKEN` is set, and requires that bearer token. Network placement alone is not relied on (open item O3).
+- **No OpenAPI document is served.** It would be unauthenticated; generate it offline with `app.openapi()`.

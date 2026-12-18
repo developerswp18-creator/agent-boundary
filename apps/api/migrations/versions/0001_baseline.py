@@ -292,6 +292,16 @@ def upgrade() -> None:
             op.execute(stmt)
 
 
+DROP_ORDER = [
+    "idempotency_keys", "alerts", "signing_keys", "evidence_checkpoints", "events",
+    "ledger_state", "approvals", "decisions", "tool_calls", "task_tokens", "tasks", "grants",
+    "policy_tests", "policy_activation", "policy_versions", "tool_registry", "upstreams",
+    "agents", "operator_sessions", "operators",
+]
+
+
 def downgrade() -> None:
-    for stmt in statements("DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;"):
-        op.execute(stmt)
+    """Drop objects created by upgrade. The alembic version table must survive."""
+    for table in DROP_ORDER:
+        op.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+    op.execute("DROP FUNCTION IF EXISTS ab_forbid_mutation() CASCADE")

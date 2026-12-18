@@ -1,0 +1,40 @@
+name: live-verification
+
+# Builds the real compose stack and runs tools/live_verify.py against it from outside.
+on:
+  push:
+    branches: [develop, "feat/**", "infra/**"]
+    paths: ["infra/**", "tools/**", "apps/**", "packages/**", "uv.lock", ".github/workflows/live-verification.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install host-side tools (verifier and MCP client for the script)
+        run: uv sync --all-packages --locked --python 3.12
+      - name: Start the stack
+        run: ./infra/dev-up.sh
+      - name: Fetch generated dev credentials
+        run: |
+          docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
+      - name: Run live verification
+        run: uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report live-report.md
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose --env-file .docker-data/env -f infra/compose.yaml logs --no-color --tail=200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-verification-report
+          path: live-report.md

@@ -1,0 +1,59 @@
+# Implemented Controls, Tests and Limits
+
+Status: describes what exists in `develop` as of CI run 50232852680 (227 automated tests across unit, property, integration, security and e2e suites) and live run 50232852740. A control is listed as implemented only if a named test exercises it. Each section ends with limits that tests do **not** cover.
+
+## Trust boundaries as built
+
+| Boundary | Enforcement | Tests |
+|----------|-------------|-------|
+| Agent to gateway | Bearer task token authenticated per request before MCP parsing (`gateway/mcp_app.py`), stateless HTTP transport, body size limit, Host and Origin allow-lists | `test_unauthenticated_mcp_requests_are_rejected_without_state`, `test_oversized_request_body_is_rejected` |
+| Gateway to upstream | MCP client over stdio, child environment is an explicit allow-list of variable names | `test_upstream_environment_is_an_explicit_allow_list`, `test_secret_canaries_never_appear_in_evidence_or_responses` |
+| Operator to API | Server-side sessions (argon2id), `HttpOnly` cookie, CSRF header on unsafe methods, per-route role declaration | `test_every_route_declares_authorization`, `test_operator_routes_require_authentication_and_csrf` |
+| API to database | Runs as `ab_app` in the compose stack: no UPDATE or DELETE on evidence tables, decisions or grants | `test_app_role_lacks_privileges`, live run (stack uses `ab_app`) |
+| Exporter to verifier | Separate package, no service imports, offline | `test_verifier_does_not_import_service_code`, CI clean-environment install |
+| Agent network to data plane | PostgreSQL is only on the `internal` compose network | live step "agent network cannot reach PostgreSQL" |
+
+## Authorization
+
+- Tokens: 256-bit random, shown once, stored as SHA-256 (`test_token_is_stored_hashed_and_idempotent_creation`). Recognized for 24 hours after task end so denials are attributed and recorded.
+- Grants are immutable, hashed, and intersected with the active policy at call time (property test `test_effective_permission_is_intersection_of_grant_and_policy`). Issuance additionally runs a conservative ceiling check (`test_ceiling_accepts_covered_and_rejects_uncovered_grants`, property test on accepted grants).
+- Budget is reserved under a row lock; 10 concurrent calls on a budget of 3 execute exactly 3 (`test_budget_is_enforced_under_concurrency`). Held and denied attempts also consume budget (deliberate, conservative).
+- Revocation and expiry deny the next call with `task_not_active` or `task_expired` and cancel pending approvals.
+
+**Limits:** per-task concurrency and failed-auth counters live in process memory, so they are per instance and reset on restart. In-flight calls are cancelled on revocation on a best-effort basis; the upstream may still finish its side effect. No delegation chains. TLS termination is not provided; run behind a TLS proxy outside development.
+
+## Policy and guardrails
+
+- The evaluator (`policy/evaluator.py`) is a pure function. Property tests check deny-overrides, default deny, order independence and determinism. A structural test forbids I/O and nondeterminism imports in the policy core and LLM client imports anywhere in enforcement code.
+- Path guard rejects traversal, empty or dot segments, backslashes, control characters and Unicode compatibility forms, and never percent-decodes. Symlink escapes are stopped by the upstream's realpath check, and both layers are tested (`test_path_attacks_never_reach_upstream_or_leak`).
+- Database access has no raw SQL. Identifiers are validated twice (gateway catalog and upstream allow-list) and quoted by psycopg; values are bound parameters (`test_sql_injection_attempts_denied`, upstream injection tests).
+- Post-execution: size cap, label-based redaction, label-based withholding (`test_pii_column_is_redacted_by_post_guardrail`, `test_oversized_result_is_withheld_not_delivered`).
+- If evidence cannot be written, the call is not executed and no budget is consumed (`test_ledger_failure_fails_closed_before_any_upstream_contact`).
+
+**Limits:** labels come from the policy catalog only (tables, columns, path prefixes). There is no content scanning, so a secret inside an unlabeled file is not detected. The conflict analyzer covers only a decidable subset and reports `not_analyzable` otherwise. Tool output can still contain text that manipulates the agent's model; the gateway guarantees only that such text cannot change authorization state (`test_instruction_like_output_is_data_and_changes_no_authority`).
+
+## Human approvals
+
+An approval binds task, tool, SHA-256 of the normalized arguments, grant hash and policy version. It is single use, expires, and cannot be decided by the task's creator unless configured. Concurrent decisions resolve to exactly one (`test_concurrent_decisions_resolve_to_exactly_one`). A changed argument, a different task or a different policy version needs a fresh approval.
+
+**Documented behavior that may surprise:** an approval is consumed in the same transaction as the decision even if the final outcome is deny (for example because the budget or a deny rule changed). This keeps approvals non-replayable. Approver quality (rubber-stamping) is outside what software can enforce. No notification channels: approvers must open the application.
+
+## Evidence
+
+Format and attack matrix are in ADR 0004 and `.kiro/specs/evidence-vault/design.md`. Tests: modification, deletion, insertion, reordering, wrong key, truncation before the last checkpoint, manifest tampering, float rejection, task-scoped export (`packages/verifier/tests`, `test_export_verifies_and_tampering_is_detected`), concurrent append gap-freedom (`test_append_is_gap_free_under_concurrency_and_verifies`), database-level append-only triggers and role privileges.
+
+**Limits (unchanged from ADR 0004):** tamper-evident, not immutable. Not detected: truncating events after the last checkpoint, rewriting history together with the signing key, and withholding events from an export. The signing key is a file with mode 0400 in this implementation; there is no HSM or KMS custody and no external anchoring. Task-scoped exports are non-contiguous, so chain continuity cannot be verified for them and the verifier says so.
+
+## Observability
+
+Prometheus counters and histograms are real (`/metrics` is disabled unless `AB_METRICS_TOKEN` is set). Events carry a trace id. OpenTelemetry tracing is **not** implemented; no span exists. Alerts (repeated denials, approval backlog, upstream down, schema drift, chain self-check failure) are produced by backend rules over persisted state.
+
+## Measurements (CI runner, single run, not performance claims)
+
+| Target | Measured | Run |
+|--------|----------|-----|
+| GR-09 evaluator p95 for 200 rules (target < 5 ms) | p95 0.28 ms (0.86 ms in an earlier run) | 50232852680 |
+| NF-01 gateway receive-to-dispatch p95 (target < 50 ms) | p95 8.85 ms, includes two PostgreSQL transactions | 50232852680 |
+| NF-04 ledger appends per second | about 570 to 590, sequential and concurrent | 50232852680 |
+
+NF-02 (event to browser latency) and NF-03 (verifier throughput) are not measured yet.

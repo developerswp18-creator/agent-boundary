@@ -90,3 +90,30 @@ def test_effective_permission_is_intersection_of_grant_and_policy(rs, c, grant_p
         assert not grant_violations(c["tool"], c["args"], grant)
     if grant_violations(c["tool"], c["args"], grant):
         assert d.outcome == "deny"
+
+
+@settings(max_examples=120, deadline=None)
+@given(st.lists(st.sampled_from(PREFIXES), min_size=1, max_size=2),
+       st.lists(st.sampled_from(PREFIXES[:3]), min_size=1, max_size=2),
+       st.sampled_from(["allow", "require_approval"]))
+def test_accepted_grants_are_never_denied_for_lack_of_policy_cover(grant_prefixes, rule_prefixes,
+                                                                    effect):
+    """AZ-01 and AZ-10: if the ceiling check accepts a grant, calls inside it match a rule."""
+    from agent_boundary.policy.guards import normalize_prefix
+    from agent_boundary.services.ceiling import GrantInvalidError, check_ceiling
+
+    ir = compile_policy({"schema": 1, "name": "p", "rules": [{
+        "id": "r", "effect": effect, "tools": ["filesystem__read_file"],
+        "when": {"all": [{"path_under": {"arg": "path", "prefixes": rule_prefixes}}]}}]}).ir
+    grant = {"tools": {"filesystem__read_file": {
+        "path_prefixes": sorted({normalize_prefix(p) for p in grant_prefixes})}}}
+    try:
+        check_ceiling(grant, ir)
+    except GrantInvalidError:
+        return
+    for prefix in grant["tools"]["filesystem__read_file"]["path_prefixes"]:
+        path = prefix.rstrip("/") + "/x" if prefix != "/" else "/x"
+        i = inp({"tool": "filesystem__read_file", "args": {"path": path}, "labels": []})
+        i["grant_tool"] = grant["tools"]["filesystem__read_file"]
+        d = evaluate(ir, i)
+        assert d.outcome in ("allow", "require_approval"), (prefix, d)

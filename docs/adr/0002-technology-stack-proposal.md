@@ -53,3 +53,7 @@ OPA/Rego (ADR 0003), Redis Streams, Celery, Keycloak/OIDC, S3-compatible storage
 - Python floor is 3.11. Node floor is 22.
 - Exact versions are pinned only when lockfiles are committed in the scaffold milestone.
 - `pnpm audit` findings must be triaged before the frontend scaffold merges.
+
+## Update: MCP SDK 2.x interception verified (task T-GW-01)
+
+Verified in CI with the real SDK (mcp 2.3.0): the low-level `Server` accepts `on_list_tools` and `on_call_tool` constructor callbacks receiving `(ServerRequestContext, params)`. `ServerRequestContext.request` carries the HTTP request, so an ASGI wrapper can authenticate each request and pass the task through the ASGI scope. `streamable_http_app(stateless_http=True, max_request_body_size=..., transport_security=...)` works with per-request authentication and with tool errors returned as results. The client side uses `streamable_http_client(url, http_client=httpx2.AsyncClient(headers=...))`. The 1.x fallback is not needed. Spike sources: `infra/probes/python/spike_*.py`. The gateway is covered by integration tests that use the real SDK client against the real server on a socket.

@@ -8,6 +8,7 @@ import json
 import logging
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,6 +27,7 @@ from agent_boundary.gateway.upstreams import (
     UpstreamTimeoutError,
     UpstreamUnavailableError,
 )
+from agent_boundary.observability import metrics
 from agent_boundary.persistence import ledger
 from agent_boundary.persistence.db import Database
 from agent_boundary.policy.compiler import EVALUATOR_VERSION
@@ -82,6 +84,7 @@ class Gateway:
         self.db, self.settings, self.pool = db, settings, pool
         self._inflight: dict[str, int] = {}
         self._running: dict[str, set[asyncio.Task[Any]]] = {}
+        self.overhead_samples: deque[float] = deque(maxlen=2000)
 
     # ---- listing -------------------------------------------------------------------------
     async def list_tools(self, ctx: TaskContext) -> list[dict[str, Any]]:
@@ -138,6 +141,7 @@ class Gateway:
         return _err(code, **{k: v for k, v in (detail or {}).items() if k == "rule_ids"})
 
     async def _call(self, ctx: TaskContext, name: str, arguments: Any) -> CallOutcome:
+        t_received = time.perf_counter()
         trace = uuid.uuid4().hex
         call_id = str(uuid.uuid4())
         raw_name = str(name)[:128]
@@ -268,6 +272,8 @@ class Gateway:
                 task_id=ctx.task_id, call_id=call_id, trace_id=trace)])
         # ---- phase B: upstream call (outside any transaction) ----
         started = time.perf_counter()
+        self.overhead_samples.append(started - t_received)
+        metrics.OVERHEAD.observe(started - t_received)
         try:
             res = await self._dispatch(ctx.task_id, upstream_name, upstream_tool, nargs)
         except asyncio.CancelledError:

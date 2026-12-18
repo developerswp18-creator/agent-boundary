@@ -528,3 +528,55 @@ async def prometheus(request: Request, authorization: str | None = Header(defaul
 
 
 _ = json  # json is used by dependents importing from this module
+
+
+@router.get("/v1/topology")
+async def topology(request: Request, op: Operator = Depends(authz(*ALL))) -> dict[str, Any]:
+    """Nodes and edges built only from registered records and observed calls."""
+    async with request.app.state.db.begin() as conn:
+        ups = (await conn.execute(text("SELECT name FROM upstreams ORDER BY name"))).all()
+        tools = (await conn.execute(text(
+            "SELECT qualified_name, status, (SELECT name FROM upstreams u WHERE u.id ="
+            " upstream_id) FROM tool_registry ORDER BY 1"))).all()
+        tasks_ = (await conn.execute(text(
+            "SELECT t.id::text, a.name, t.state FROM tasks t JOIN agents a ON a.id = t.agent_id"
+            " ORDER BY t.created_at DESC LIMIT 50"))).all()
+        edges = (await conn.execute(text(
+            "SELECT task_id::text, tool, state, count(*) FROM tool_calls GROUP BY 1, 2, 3"))).all()
+    nodes = [{"id": f"upstream:{u[0]}", "kind": "upstream", "label": u[0]} for u in ups]
+    nodes += [{"id": f"tool:{t[0]}", "kind": "tool", "label": t[0], "status": t[1]} for t in tools]
+    nodes += [{"id": f"task:{t[0]}", "kind": "task", "label": t[1], "state": t[2]} for t in tasks_]
+    links = [{"source": f"upstream:{t[2]}", "target": f"tool:{t[0]}", "kind": "exposes"}
+             for t in tools]
+    links += [{"source": f"task:{e[0]}", "target": f"tool:{e[1]}", "kind": "calls",
+               "outcome": e[2], "count": e[3]} for e in edges
+              if any(t[0] == e[0] for t in tasks_)]
+    return {"nodes": nodes, "edges": links}
+
+
+@router.post("/v1/calls/{call_id}/re-evaluate")
+async def re_evaluate(call_id: str, request: Request, op: Operator = Depends(authz(*ALL))
+                      ) -> dict[str, Any]:
+    """Re-run the stored decision input through the evaluator and compare (GR-08)."""
+    from agent_boundary.policy.compiler import EVALUATOR_VERSION
+    from agent_boundary.policy.evaluator import evaluate_safe
+
+    async with request.app.state.db.begin() as conn:
+        rows = (await conn.execute(text(
+            "SELECT d.phase, d.outcome, d.input, d.evaluator_version, pv.ir, pv.ir_hash FROM"
+            " decisions d JOIN policy_versions pv ON pv.id = d.policy_version_id WHERE"
+            " d.tool_call_id = CAST(:c AS uuid) ORDER BY d.phase DESC"), {"c": call_id})).all()
+    if not rows:
+        raise HTTPException(404, {"code": "decision_not_found"})
+    out = []
+    for phase, outcome, inp, ev_version, ir, ir_hash in rows:
+        if "guard" in inp:  # guard rejections never reached the evaluator
+            out.append({"phase": phase, "recorded": outcome, "recomputed": None,
+                        "reproduced": None, "note": "rejected by an argument guard"})
+            continue
+        again = evaluate_safe(ir, inp)
+        out.append({"phase": phase, "recorded": outcome, "recomputed": again.outcome,
+                    "reproduced": again.outcome == outcome, "ir_hash": ir_hash,
+                    "evaluator_version_recorded": ev_version,
+                    "evaluator_version_now": EVALUATOR_VERSION})
+    return {"call_id": call_id, "decisions": out}
