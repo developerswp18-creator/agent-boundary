@@ -66,10 +66,10 @@ async def chain_self_check(db: Database, tail: int = 500) -> dict[str, Any]:
     from agent_boundary.evidence.chain import event_hash
 
     async with db.begin() as conn:
-        rows = (await conn.execute(text(
+        fetched = (await conn.execute(text(
             "SELECT seq, envelope, prev_hash, event_hash FROM events ORDER BY seq DESC LIMIT :n"),
             {"n": tail})).all()
-    rows.reverse()
+    rows = list(reversed(fetched))
     prev: bytes | None = None
     for seq, env, ph, eh in rows:
         if event_hash(bytes(ph), env) != bytes(eh):
