@@ -301,7 +301,7 @@ async def test_crash_recovery_marks_executing_calls_unknown_outcome(stack):
             " uuid), 1, 'filesystem__write_file', 'executing', 'aa') RETURNING id::text"),
             {"t": tid})).scalar_one()
     before = len(stack.upstream_requests())
-    n = await stack.state.gateway.recover()
+    n = await stack.state.gateway.recover(older_than_s=0)  # single-instance startup mode
     assert n >= 1
     row = (await stack.ops["auditor"].ok("GET", f"/v1/calls/{cid}"))
     assert row["state"] == "failed" and row["error_code"] == "unknown_outcome"

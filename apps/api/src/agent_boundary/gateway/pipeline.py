@@ -167,6 +167,14 @@ class Gateway:
             if state != "active":
                 return await self._deny(conn, ctx, call_id, trace,
                                         STATE_CODE.get(state, "task_not_active"))
+            # Concurrency is counted from durable state under the task row lock, so the limit
+            # holds across worker processes. The in-process counter is only a cheap pre-check.
+            running = (await conn.execute(
+                text("SELECT count(*) FROM tool_calls WHERE task_id = CAST(:i AS uuid) AND"
+                     " state = 'executing' AND id <> CAST(:c AS uuid)"),
+                {"i": ctx.task_id, "c": call_id})).scalar_one()
+            if running >= self.settings.task_concurrency:
+                return await self._deny(conn, ctx, call_id, trace, "concurrency_limit")
             if used >= budget:
                 await conn.execute(text("UPDATE tasks SET state = 'exhausted', ended_at = now()"
                                         " WHERE id = CAST(:i AS uuid) AND state = 'active'"),
@@ -272,6 +280,9 @@ class Gateway:
                 task_id=ctx.task_id, call_id=call_id, trace_id=trace)])
         # ---- phase B: upstream call (outside any transaction) ----
         started = time.perf_counter()
+        blocked = await self._authority_lost(ctx.task_id)
+        if blocked:
+            return await self._finish(ctx, call_id, trace, "cancelled", blocked, started)
         self.overhead_samples.append(started - t_received)
         metrics.OVERHEAD.observe(started - t_received)
         try:
@@ -294,6 +305,23 @@ class Gateway:
         # ---- phase C: post-execution guardrail and delivery ----
         return await self._post(ctx, call_id, trace, raw_name, nargs, labels, ahash, res.text,
                                 res.raw_bytes, started)
+
+    async def _authority_lost(self, task_id: str) -> str | None:
+        """Execution-time check: error code if the task can no longer authorize a dispatch.
+
+        Fails closed: if the state cannot be read, authority is treated as lost.
+        """
+        try:
+            async with self.db.begin() as conn:
+                row = (await conn.execute(
+                    text("SELECT state, expires_at <= now() FROM tasks WHERE id ="
+                         " CAST(:i AS uuid)"), {"i": task_id})).one_or_none()
+        except Exception:
+            log.exception("could not re-check task authority; failing closed")
+            return "service_unavailable"
+        if row is None or row[0] != "active":
+            return STATE_CODE.get(row[0], "task_not_active") if row else "task_not_active"
+        return "task_expired" if row[1] else None
 
     async def _record_decision(self, conn: AsyncConnection, call_id: str, phase: str,
                                outcome: str, reasons: list[dict[str, Any]], inp: dict[str, Any],
@@ -366,10 +394,13 @@ class Gateway:
                 else:
                     transition("call", CALL_TRANSITIONS, CallState.EXECUTING, CallState(state))
                     final = state
-                await conn.execute(
+                moved = (await conn.execute(
                     text("UPDATE tool_calls SET state = :s, error_code = :c, finished_at = now(),"
-                         " duration_us = :d WHERE id = CAST(:i AS uuid)"),
-                    {"s": final, "c": code, "d": dur, "i": call_id})
+                         " duration_us = :d WHERE id = CAST(:i AS uuid) AND state = 'executing'"
+                         " RETURNING id"),
+                    {"s": final, "c": code, "d": dur, "i": call_id})).first()
+                if moved is None:
+                    raise RuntimeError("call is no longer executing (recovered elsewhere)")
                 await ledger.append(conn, [ledger.NewEvent(
                     "toolcall.failed", "system", "gateway",
                     {"state": final, "code": code, "duration_us": dur,
@@ -387,9 +418,10 @@ class Gateway:
         try:
             async with self.db.begin() as conn:
                 pol = await active_policy(conn)
-                still = (await conn.execute(
-                    text("SELECT state FROM tasks WHERE id = CAST(:i AS uuid)"),
-                    {"i": ctx.task_id})).scalar_one()
+                still_row = (await conn.execute(
+                    text("SELECT state, expires_at <= now() FROM tasks WHERE id ="
+                         " CAST(:i AS uuid)"), {"i": ctx.task_id})).one()
+                still = "active" if still_row[0] == "active" and not still_row[1] else "ended"
                 transition("call", CALL_TRANSITIONS, CallState.EXECUTING, CallState.SUCCEEDED)
                 rhash = hashlib.sha256(body.encode("utf-8")).hexdigest()
                 if pol is None or still != "active":
@@ -422,12 +454,14 @@ class Gateway:
                     await self._record_decision(conn, call_id, "post", outcome, reasons, inp, pol)
                 final = "delivered" if outcome in ("deliver", "redact") else "withheld"
                 transition("call", CALL_TRANSITIONS, CallState.SUCCEEDED, CallState(final))
-                await conn.execute(
+                moved = (await conn.execute(
                     text("UPDATE tool_calls SET state = :s, finished_at = now(), duration_us ="
                          " :d, result_hash = :h, result_bytes = :b, error_code = :c WHERE id ="
-                         " CAST(:i AS uuid)"),
+                         " CAST(:i AS uuid) AND state = 'executing' RETURNING id"),
                     {"s": final, "d": dur, "h": rhash, "b": nbytes, "i": call_id,
-                     "c": None if final == "delivered" else "result_withheld"})
+                     "c": None if final == "delivered" else "result_withheld"})).first()
+                if moved is None:
+                    raise RuntimeError("call is no longer executing (recovered elsewhere)")
                 await ledger.append(conn, [
                     ledger.NewEvent("guardrail.post_decided", "system", "guardrails",
                                     {"outcome": outcome,
@@ -444,13 +478,20 @@ class Gateway:
             return _err("result_withheld")
         return CallOutcome(False, None, shown, {"redacted": outcome == "redact"})
 
-    async def recover(self) -> int:
-        """Startup recovery: calls left executing have an unknown outcome and are not retried."""
+    async def recover(self, older_than_s: float | None = None) -> int:
+        """Mark stale ``executing`` calls as ``unknown_outcome``. They are never retried.
+
+        Only calls that have been executing longer than the upstream timeout plus a margin
+        are touched, so starting a second worker cannot orphan calls that another worker is
+        still running. ``older_than_s=0`` is for single-instance startup and tests.
+        """
+        age = self.settings.upstream_timeout_s + 30.0 if older_than_s is None else older_than_s
         async with self.db.begin() as conn:
             rows = (await conn.execute(
                 text("UPDATE tool_calls SET state = 'failed', error_code = 'unknown_outcome',"
-                     " finished_at = now() WHERE state = 'executing' RETURNING id::text,"
-                     " task_id::text"))).all()
+                     " finished_at = now() WHERE state = 'executing' AND coalesce(started_at,"
+                     " created_at) < now() - make_interval(secs => :a) RETURNING id::text,"
+                     " task_id::text"), {"a": age})).all()
             if rows:
                 await ledger.append(conn, [ledger.NewEvent(
                     "system.recovered_call", "system", "gateway", {"code": "unknown_outcome"},

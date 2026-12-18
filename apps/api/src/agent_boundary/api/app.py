@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
             try:
                 for tid in await task_svc.sweep_expired(db):
                     gateway.cancel_task_calls(tid)
+                await gateway.recover()
             except Exception:
                 log.exception("sweep failed")
             with contextlib.suppress(TimeoutError):
