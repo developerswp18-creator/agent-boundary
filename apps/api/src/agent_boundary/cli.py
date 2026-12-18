@@ -48,6 +48,23 @@ async def _bootstrap_dev(out: Path) -> None:
         f.write("\n".join(lines) + "\n")
 
 
+async def _init_db() -> None:
+    """Give the application role a password. Run once by the owner after migrations."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(os.environ["AB_MIGRATION_DATABASE_URL"])
+    password = os.environ["AB_APP_DB_PASSWORD"]
+    try:
+        async with engine.begin() as conn:
+            # ALTER ROLE does not accept bind parameters; the password is quoted by the server.
+            quoted = (await conn.execute(text("SELECT quote_literal(:p)"), {"p": password})
+                      ).scalar_one()
+            await conn.exec_driver_sql(f"ALTER ROLE ab_app LOGIN PASSWORD {quoted}")
+    finally:
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ab-admin")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -59,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("bootstrap-dev", help="create one dev operator per role (dev only)")
     b.add_argument("--out", type=Path, required=True, help="file to receive credentials (0600)")
     sub.add_parser("check-config", help="validate environment configuration")
+    sub.add_parser("init-db", help="enable login for the ab_app role (owner connection)")
     args = ap.parse_args(argv)
     if args.cmd == "gen-key":
         generate_key_file(args.path)
@@ -70,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "bootstrap-dev":
         asyncio.run(_bootstrap_dev(args.out))
         print(f"credentials written to {args.out}")
+    elif args.cmd == "init-db":
+        asyncio.run(_init_db())
+        print("ab_app role enabled")
     else:
         Settings()  # type: ignore[call-arg]
         print("configuration ok")

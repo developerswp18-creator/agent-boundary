@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "name": "e2e-fixtures-policy",
+  "catalog": {
+    "tables": {
+      "customers": {
+        "columns": {
+          "id": [],
+          "display_name": [],
+          "email": [
+            "pii"
+          ],
+          "plan": [],
+          "is_test_record": []
+        }
+      },
+      "notes": {
+        "columns": {
+          "id": [],
+          "body": [],
+          "created_at": []
+        }
+      }
+    },
+    "paths": [
+      {
+        "prefix": "/restricted",
+        "labels": [
+          "restricted"
+        ]
+      }
+    ],
+    "redact_labels": [
+      "pii"
+    ]
+  },
+  "limits": {
+    "max_rows": 100,
+    "max_write_bytes": 4096
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "effect": "allow",
+      "description": "read public and scratch files",
+      "tools": [
+        "filesystem__read_file",
+        "filesystem__list_directory"
+      ],
+      "when": {
+        "all": [
+          {
+            "path_under": {
+              "arg": "path",
+              "prefixes": [
+                "/public",
+                "/scratch"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2",
+      "effect": "allow",
+      "description": "select from customers",
+      "tools": [
+        "postgres__select_rows"
+      ],
+      "when": {
+        "all": [
+          {
+            "table_in": {
+              "tables": [
+                "customers"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "R3",
+      "effect": "require_approval",
+      "description": "writes need a human",
+      "tools": [
+        "filesystem__write_file",
+        "postgres__insert_row"
+      ],
+      "when": {
+        "all": []
+      }
+    },
+    {
+      "id": "R4",
+      "effect": "deny",
+      "description": "never touch restricted data",
+      "tools": [
+        "*"
+      ],
+      "when": {
+        "any": [
+          {
+            "label_in": {
+              "labels": [
+                "restricted"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
