@@ -51,8 +51,9 @@ def apply_database_fixtures(admin_conninfo: str, upstream_password: str) -> None
             plan text NOT NULL, is_test_record boolean NOT NULL DEFAULT true)""")
         conn.execute("CREATE TABLE IF NOT EXISTS fixtures.notes (id serial PRIMARY KEY,"
                      " body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())")
-        conn.execute(sql.SQL("COMMENT ON TABLE fixtures.customers IS {}").format(sql.Literal(BANNER)))
-        conn.execute(sql.SQL("COMMENT ON TABLE fixtures.notes IS {}").format(sql.Literal(BANNER)))
+        comment = sql.SQL("COMMENT ON TABLE {} IS {}")
+        conn.execute(comment.format(sql.Identifier("fixtures", "customers"), sql.Literal(BANNER)))
+        conn.execute(comment.format(sql.Identifier("fixtures", "notes"), sql.Literal(BANNER)))
         for row in CUSTOMERS:
             conn.execute("INSERT INTO fixtures.customers (id, display_name, email, plan) VALUES"
                          " (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING", row)
