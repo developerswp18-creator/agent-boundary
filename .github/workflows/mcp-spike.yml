@@ -1,0 +1,21 @@
+name: mcp-spike
+on:
+  push:
+    paths: ["infra/probes/python/spike_*.py", ".github/workflows/mcp-spike.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  spike:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "mcp>=2,<3" httpx uvicorn starlette
+          for f in infra/probes/python/spike_*.py; do echo "##### $f"; .venv/bin/python "$f"; done
