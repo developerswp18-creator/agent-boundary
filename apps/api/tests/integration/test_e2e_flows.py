@@ -276,7 +276,8 @@ async def test_events_endpoint_and_stream_resume_without_gaps_or_duplicates(stac
     rest = await stack.ops["auditor"].ok("GET", "/v1/events", params={"after": 0, "limit": 500,
                                                                       "task_id": tid})
     all_seqs = [e["seq"] for e in rest]
-    assert seen == all_seqs[: len(seen)]  # no gaps relative to the persisted set
+    after_cursor = [q for q in all_seqs if q > cursor]
+    assert seen == after_cursor[: len(seen)]  # no gaps relative to the persisted set
 
 
 async def test_operator_routes_require_authentication_and_csrf(stack):

@@ -23,6 +23,8 @@ def app(tmp_path_factory):
 
 def test_every_route_declares_authorization(app):
     decls = route_declarations(app.api)
+    kinds = sorted({type(r).__name__ for r in app.api.routes})
+    assert decls, f"no routes found; route types: {kinds}; count={len(app.api.routes)}"
     missing = sorted(k for k, v in decls.items() if v == "MISSING")
     assert not missing, f"routes without an authorization declaration: {missing}"
     assert len(decls) > 30
