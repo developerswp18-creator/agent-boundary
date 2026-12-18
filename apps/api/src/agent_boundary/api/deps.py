@@ -69,14 +69,18 @@ def public() -> Callable[..., Any]:
 
 def route_declarations(app: Any) -> dict[str, str]:
     """Map 'METHOD path' to its declaration; routes without one map to 'MISSING'."""
+    from fastapi.dependencies.utils import get_dependant
+    from fastapi.routing import APIRoute
+
     out: dict[str, str] = {}
     for route in app.routes:
-        dependant = getattr(route, "dependant", None)
-        if dependant is None:
+        if not isinstance(route, APIRoute):
             continue
+        calls = [d.call for d in get_dependant(path=route.path_format, call=route.endpoint
+                                               ).dependencies]
+        calls += [d.dependency for d in route.dependencies]
         decl = "MISSING"
-        for dep in dependant.dependencies:
-            call = dep.call
+        for call in calls:
             if getattr(call, "ab_public", False):
                 decl = "public"
             elif hasattr(call, "ab_roles"):

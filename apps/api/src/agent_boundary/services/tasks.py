@@ -82,7 +82,7 @@ async def create_task(
             text("INSERT INTO tasks (agent_id, objective, state, grant_id, budget, created_by,"
                  " expires_at) VALUES (CAST(:a AS uuid), :ob, 'active', CAST(:g AS uuid), :b,"
                  " CAST(:o AS uuid), now() + make_interval(secs => :ttl)) RETURNING id::text,"
-                 " expires_at::text"),
+                 " expires_at"),
             {"a": agent_id, "ob": objective[:2000], "g": gid, "b": grant["budget"]["max_calls"],
              "o": operator_id, "ttl": grant["ttl_seconds"]})).one()
         token = security.new_token(security.TASK_TOKEN_PREFIX)
@@ -90,7 +90,8 @@ async def create_task(
             text("INSERT INTO task_tokens (task_id, token_hash, expires_at) VALUES"
                  " (CAST(:t AS uuid), :h, CAST(:e AS timestamptz) + interval '1 day')"),
             {"t": row[0], "h": security.token_digest(token), "e": row[1]})
-        resp = {"task_id": row[0], "expires_at": row[1], "grant_hash": ghash,
+        expires_iso = ledger.iso(row[1])
+        resp = {"task_id": row[0], "expires_at": expires_iso, "grant_hash": ghash,
                 "policy_version_id": pol.id}
         await conn.execute(
             text("INSERT INTO idempotency_keys (operator_id, key, request_hash, response)"
@@ -99,7 +100,7 @@ async def create_task(
         await ledger.append(conn, [ledger.NewEvent(
             "task.created", "operator", operator_id,
             {"agent_id": agent_id, "agent": agent, "grant_hash": ghash, "budget":
-             grant["budget"]["max_calls"], "expires_at": row[1], "policy_version_id": pol.id,
+             grant["budget"]["max_calls"], "expires_at": expires_iso, "policy_version_id": pol.id,
              "tools": sorted(grant["tools"])}, task_id=row[0])])
     return {**resp, "token": token, "token_already_issued": False}
 

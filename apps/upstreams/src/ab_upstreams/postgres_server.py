@@ -28,13 +28,14 @@ OPS = {"eq": "=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}
 MAX_ROWS = 1000
 
 
-def _connect() -> psycopg.Connection[Any]:
+def _connect(read_only: bool) -> psycopg.Connection[Any]:
     url = os.environ.get("AB_FIXTURES_DATABASE_URL")
     if not url:
         raise RuntimeError("AB_FIXTURES_DATABASE_URL is not set")
-    conn = psycopg.connect(url, connect_timeout=5)
-    conn.execute("SET statement_timeout = '5s'")
-    return conn
+    options = "-c statement_timeout=5000"
+    if read_only:
+        options += " -c default_transaction_read_only=on"
+    return psycopg.connect(url, connect_timeout=5, options=options)
 
 
 @mcp.tool()
@@ -60,8 +61,7 @@ def select_rows(table: str, columns: list[str], filters: list[dict[str, Any]] | 
         tbl=sql.Identifier("fixtures", table),
         where=(sql.SQL(" WHERE ") + sql.SQL(" AND ").join(where)) if where else sql.SQL(""),
     )
-    with _connect() as conn:
-        conn.read_only = True
+    with _connect(read_only=True) as conn:
         rows = conn.execute(query, [*params, limit]).fetchall()
     return json.dumps({"columns": columns, "rows": [list(r) for r in rows],
                        "row_count": len(rows)}, default=str, separators=(",", ":"))
@@ -81,7 +81,7 @@ def insert_row(table: str, values: dict[str, Any]) -> str:
         cols=sql.SQL(", ").join(sql.Identifier(c) for c in cols),
         ph=sql.SQL(", ").join(sql.Placeholder() for _ in cols),
     )
-    with _connect() as conn:
+    with _connect(read_only=False) as conn:
         new_id = conn.execute(query, [values[c] for c in cols]).fetchone()
         conn.commit()
     return json.dumps({"id": new_id[0] if new_id else None})
