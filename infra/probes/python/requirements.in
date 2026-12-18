@@ -1,0 +1,21 @@
+# Candidate backend dependencies from ADR 0002. Unpinned on purpose: this file is
+# resolved by CI to discover real, mutually compatible versions. It is a
+# compatibility probe, not the application's dependency manifest.
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+sqlalchemy[asyncio]
+asyncpg
+psycopg[binary]
+alembic
+cryptography
+jcs
+structlog
+opentelemetry-api
+opentelemetry-sdk
+redis
+httpx
+pytest
+pytest-asyncio
+hypothesis

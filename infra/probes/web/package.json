@@ -1,0 +1,34 @@
+{
+  "name": "agent-boundary-web-dependency-probe",
+  "private": true,
+  "description": "Compatibility probe for ADR 0002 frontend candidates. Not the application manifest.",
+  "dependencies": {
+    "next": "*",
+    "react": "*",
+    "react-dom": "*",
+    "three": "*",
+    "@react-three/fiber": "*",
+    "@react-three/drei": "*",
+    "gsap": "*",
+    "lenis": "*",
+    "@xyflow/react": "*",
+    "elkjs": "*",
+    "echarts": "*",
+    "d3": "*",
+    "@monaco-editor/react": "*",
+    "@tanstack/react-query": "*",
+    "zustand": "*",
+    "@radix-ui/react-dialog": "*",
+    "@modelcontextprotocol/server-filesystem": "*"
+  },
+  "devDependencies": {
+    "typescript": "*",
+    "tailwindcss": "*",
+    "@types/react": "*",
+    "@types/react-dom": "*",
+    "@types/three": "*",
+    "@types/d3": "*",
+    "vitest": "*",
+    "@playwright/test": "*"
+  }
+}
