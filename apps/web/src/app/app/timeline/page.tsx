@@ -52,7 +52,7 @@ export default function Timeline() {
                   <td><Badge tone={eventTone(e.type, e.payload)}>{e.type}</Badge></td>
                   <td className="mono">{e.task_id ? <Link href={`/app/tasks/${e.task_id}`}>{shortId(e.task_id)}</Link> : ""}</td>
                   <td className="mono">{e.call_id ? <Link href={`/app/calls/${e.call_id}`}>{shortId(e.call_id)}</Link> : ""}</td>
-                  <td><button onClick={() => setSelected(e)} aria-label={`Show event ${e.seq}`}>Open</button></td>
+                  <td><button onClick={() => setSelected(e)} aria-label={`Open event ${e.seq}`}>Open</button></td>
                 </tr>
               ))}
             </tbody>
