@@ -41,6 +41,10 @@ jobs:
         run: pnpm --filter @agent-boundary/web build
         env:
           API_URL: http://127.0.0.1:8000
+      - name: Install and build leave tracked files untouched
+        run: |
+          git status --porcelain --untracked-files=no
+          git diff --exit-code -- . ':!pnpm-lock.yaml' || { echo "A tracked file was modified by install or build"; exit 1; }
       - name: Install Playwright browser
         run: pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium
       - name: Start the backend stack
