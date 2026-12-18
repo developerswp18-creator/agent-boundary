@@ -188,6 +188,7 @@ def _main(argv: list[str] | None = None) -> int:
         asyncio.run(_init_db())
         print("ab_app role enabled")
     else:
+        runtime_config.app_database_url()  # raises ConfigError with the missing names
         Settings()  # type: ignore[call-arg]
         print("configuration ok")
     return 0
