@@ -20,7 +20,10 @@ from live_verify import Op, call
 async def main(base: str, creds_file: Path) -> None:
     creds = dict(line.split("\t") for line in creds_file.read_text().split("\n") if line)
     issuer = await Op(base, "dev-issuer", creds["dev-issuer"]).login()
-    agent = await issuer.ok("POST", "/v1/agents", json={"name": f"seed-{uuid.uuid4().hex[:6]}"})
+    try:
+        agent = await issuer.ok("POST", "/v1/agents", json={"name": "ui-seed"})
+    except Exception:  # already registered by an earlier run: reuse it
+        agent = next(a for a in await issuer.ok("GET", "/v1/agents") if a["name"] == "ui-seed")
     grant = {"tools": {"filesystem__read_file": {"path_prefixes": ["/public/"]},
                        "filesystem__write_file": {"path_prefixes": ["/scratch/"], "max_bytes": 100}},
              "budget": {"max_calls": 20}, "ttl_seconds": 3600}

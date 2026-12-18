@@ -28,8 +28,23 @@ jobs:
       - name: Fetch generated dev credentials
         run: |
           docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
-      - name: Run live verification
-        run: uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report live-report.md
+      - name: Run live verification (first run, builds setup)
+        run: uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report live-report.md --json-report live-report.json
+      - name: Run it again (must be idempotent, no replaced policy or duplicate registrations)
+        run: |
+          uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report live-report-2.md --json-report live-report-2.json
+          python3 - <<'PY'
+          import json
+          second = json.load(open("live-report-2.json"))
+          setup = [s for s in second["steps"] if s["name"].startswith("setup:")]
+          assert setup and all(s["status"] in ("SKIPPED", "PASS") for s in setup), setup
+          assert not any(s["status"] == "PASS" and "policy" in s["name"] for s in setup), "policy was replaced"
+          assert second["summary"]["FAIL"] == 0 and second["summary"]["BLOCKED"] == 0, second["summary"]
+          print("second run:", second["summary"])
+          PY
+      - name: Count accumulated records
+        run: |
+          docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T postgres psql -U ab_owner -d ab -Atc "select 'policies', count(*) from policy_versions union all select 'upstreams', count(*) from upstreams union all select 'agents', count(*) from agents"
       - name: Stack logs on failure
         if: failure()
         run: docker compose --env-file .docker-data/env -f infra/compose.yaml logs --no-color --tail=200
@@ -37,4 +52,8 @@ jobs:
         if: always()
         with:
           name: live-verification-report
-          path: live-report.md
+          path: |
+            live-report.md
+            live-report.json
+            live-report-2.md
+            live-report-2.json
