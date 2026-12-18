@@ -231,7 +231,7 @@ def verify_bundle(
             if by_seq[through] != head:
                 rep.fail(through, "checkpoint head does not match event hash")
                 continue
-        elif by_seq and through > max(by_seq):
+        elif rep.contiguous and by_seq and through > max(by_seq):
             rep.fail(through, "checkpoint covers events missing from bundle (truncated)")
             continue
         else:

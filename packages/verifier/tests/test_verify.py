@@ -151,3 +151,10 @@ def test_verifier_does_not_import_service_code():
         text = p.read_text()
         assert "agent_boundary" not in text, p
         assert "sqlalchemy" not in text and "fastapi" not in text, p
+
+
+def test_task_scoped_export_is_not_flagged_as_truncated(tmp_path):
+    parts = build()
+    parts["events"] = [e for e in parts["events"] if e["envelope"]["seq"] in (2, 3, 4)]
+    rep = verify_bundle(write(tmp_path, parts, contiguous=False))
+    assert rep.ok, rep.first_failure
