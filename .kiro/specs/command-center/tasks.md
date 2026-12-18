@@ -16,4 +16,4 @@ Nothing started. Check only after implementation and passing CI. Depends on M4, 
 - [ ] T-CC-12 Charts with accessible table alternatives. Verify: CC-06 equality check.
 - [x] T-CC-13 Accessibility pass. Verify: CC-08 axe and keyboard scripts. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50366264269)
 - [ ] T-CC-14 Append-to-render latency measurement. Verify: NF-02 reported with method.
-- [ ] T-CC-15 Docs: UI states and data sources table. Verify: docs validation.
+- [x] T-CC-15 Docs: UI states and data sources table. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50367984743)
