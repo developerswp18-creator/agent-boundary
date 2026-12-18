@@ -77,7 +77,10 @@ def _iter_routes(routes: Any) -> Any:
             continue
         inner = getattr(route, "routes", None)
         if inner is None:
-            inner = getattr(getattr(route, "router", None), "routes", None)
+            for attr in ("router", "original_router"):
+                inner = getattr(getattr(route, attr, None), "routes", None)
+                if inner is not None:
+                    break
         if inner is None:
             raise RuntimeError(
                 f"cannot enumerate {type(route).__name__}: "
