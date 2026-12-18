@@ -328,8 +328,12 @@ async def test_schema_drift_quarantines_tool_and_raises_alert(stack, tmp_path):
              "budget": {"max_calls": 10}, "ttl_seconds": 600}
     _, tok = await stack.new_task(grant)
     assert "ok" in await stack.call(tok, "filesystem__read_file", {"path": "/public/README.txt"})
-    await admin.ok("POST", "/v1/upstreams", json={
+    unconfirmed = await admin.req("POST", "/v1/upstreams", json={
         "name": "filesystem", "command": sys.executable, "args": [str(drifting)], "env_names": []})
+    assert unconfirmed.status_code == 409  # replacing the program that runs needs confirmation
+    await admin.ok("POST", "/v1/upstreams", json={
+        "name": "filesystem", "command": sys.executable, "args": [str(drifting)], "env_names": [],
+        "confirm_change": True})
     for _ in range(40):
         reg = await admin.ok("GET", "/v1/upstreams")
         row = next(t for t in reg["tools"] if t["tool"] == "filesystem__read_file")
@@ -351,13 +355,41 @@ async def test_schema_drift_quarantines_tool_and_raises_alert(stack, tmp_path):
     await admin.ok("POST", "/v1/upstreams", json={
         "name": "filesystem", "command": sys.executable,
         "args": ["-m", "ab_upstreams.filesystem_server"],
-        "env_names": ["AB_FIXTURES_ROOT", "AB_UPSTREAM_LOG"]})
+        "env_names": ["AB_FIXTURES_ROOT", "AB_UPSTREAM_LOG"], "confirm_change": True})
     for _ in range(40):
         reg = await admin.ok("GET", "/v1/upstreams")
         row = next(t for t in reg["tools"] if t["tool"] == "filesystem__read_file")
         if row["observed_hash"] != row["pinned_hash"] or row["status"] == "quarantined":
             break
         await asyncio.sleep(0.5)
-    await admin.ok("POST", "/v1/upstreams/tools/filesystem__read_file/pin",
-                   json={"description": "Read a text file from the fixtures tree."})
+    # an unreviewed or unacknowledged re-pin of a quarantined tool must be refused
+    reg = await admin.ok("GET", "/v1/upstreams")
+    row = next(t for t in reg["tools"] if t["tool"] == "filesystem__read_file")
+    refused = await admin.req("POST", "/v1/upstreams/tools/filesystem__read_file/pin", json={
+        "description": "Read a text file from the fixtures tree.",
+        "schema_hash": row["observed_hash"]})
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["code"] == "schema_change_requires_acknowledgement"
+    await stack.pin_all(acknowledge=True)
     assert "ok" in await stack.call(tok, "filesystem__read_file", {"path": "/public/README.txt"})
+
+
+async def test_zero_tests_is_not_tested_and_cannot_gate_a_publish(stack):
+    """A policy with no tests must never look verified."""
+    author, publisher = stack.ops["author"], stack.ops["publisher"]
+    d = await author.ok("POST", "/v1/policies", json={"key": "notests", "document": POLICY})
+    res = await author.ok("POST", f"/v1/policies/{d['id']}/run-tests")
+    assert res["status"] == "not_tested" and res["passed"] is False and res["total"] == 0
+    r = await publisher.req("POST", f"/v1/policies/{d['id']}/publish",
+                            json={"require_tests_pass": True})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "policy_not_tested"
+    ok = await publisher.req("POST", f"/v1/policies/{d['id']}/publish",
+                             json={"require_tests_pass": False})
+    assert ok.status_code == 200  # publishing without the gate is still allowed, but explicit
+
+
+async def test_validate_reports_the_label_dependent_rule_as_uncertain(stack):
+    d = await stack.ops["author"].ok("POST", "/v1/policies", json={"key": "r4", "document": POLICY})
+    v = await stack.ops["author"].ok("POST", f"/v1/policies/{d['id']}/validate")
+    by_code = {(f["code"], tuple(f["rule_ids"])) for f in v["findings"]}
+    assert ("not_analyzable", ("R4",)) in by_code

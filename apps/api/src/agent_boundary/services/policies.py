@@ -140,9 +140,11 @@ async def run_tests(db: Database, pid: str) -> dict[str, Any]:
         results.append({"name": name, "expected": expected, "actual": actual.outcome,
                         "passed": actual.outcome == expected,
                         "reasons": [r.as_dict() for r in actual.reasons]})
-    return {"passed": all(r["passed"] for r in results), "total": len(results),
-            "failed": sum(1 for r in results if not r["passed"]), "results": results,
-            "evaluator_version": EVALUATOR_VERSION}
+    failed = sum(1 for r in results if not r["passed"])
+    # Zero tests is "not_tested", never success: nothing has been demonstrated.
+    status = "not_tested" if not results else ("failed" if failed else "passed")
+    return {"status": status, "passed": status == "passed", "total": len(results),
+            "failed": failed, "results": results, "evaluator_version": EVALUATOR_VERSION}
 
 
 async def publish(db: Database, operator_id: str, pid: str, require_tests_pass: bool = False
@@ -156,7 +158,9 @@ async def publish(db: Database, operator_id: str, pid: str, require_tests_pass: 
     compiled = compile_policy(row[3])
     if require_tests_pass:
         tr = await run_tests(db, pid)
-        if not tr["passed"]:
+        if tr["status"] == "not_tested":
+            raise PolicyError("policy_not_tested", "no test cases exist for this policy", 422)
+        if tr["status"] != "passed":
             raise PolicyError("policy_tests_failing", f"{tr['failed']} test case(s) fail", 422)
     async with db.begin() as conn:
         await conn.execute(

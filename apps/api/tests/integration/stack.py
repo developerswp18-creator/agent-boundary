@@ -154,7 +154,7 @@ class Stack:
             allowed_hosts=["127.0.0.1:*", "localhost:*"],
             allowed_origins=["http://127.0.0.1:*", "http://localhost:*"],
             upstream_timeout_s=5.0, heartbeat_s=0.5, sweep_interval_s=0.5, approval_ttl_s=600,
-            checkpoint_every=50, checkpoint_idle_s=1.0, metrics_token="ci-metrics-token")
+            checkpoint_every=50, checkpoint_idle_s=1.0, signer_stale_after_s=30.0, metrics_token="ci-metrics-token")
         self.db = Database(db_url)
         self.root = create_app(self.settings)
         cfg = uvicorn.Config(self.root, host="127.0.0.1", port=0, log_level="warning",
@@ -190,11 +190,19 @@ class Stack:
         ):
             await self.ops["admin"].ok("POST", "/v1/upstreams", json={
                 "name": name, "command": sys.executable, "args": ["-m", mod], "env_names": env})
-        for tool, desc in TOOL_DESCRIPTIONS.items():
-            await self.ops["admin"].ok("POST", f"/v1/upstreams/tools/{tool}/pin",
-                                       json={"description": desc})
+        await self.pin_all()
         self.agent_id = (await self.ops["issuer"].ok(
             "POST", "/v1/agents", json={"name": f"test-agent-{sfx}"}))["id"]
+
+    async def pin_all(self, acknowledge: bool = False) -> None:
+        """Review (read the observed hash) and pin every known tool."""
+        reg = await self.ops["admin"].ok("GET", "/v1/upstreams")
+        seen = {t["tool"]: t for t in reg["tools"]}
+        for tool, desc in TOOL_DESCRIPTIONS.items():
+            r = await self.ops["admin"].req("POST", f"/v1/upstreams/tools/{tool}/pin", json={
+                "description": desc, "schema_hash": seen[tool]["observed_hash"],
+                "acknowledge_change": acknowledge})
+            assert r.status_code == 200, r.text
 
     async def publish_policy(self, doc: dict[str, Any], key: str = "e2e") -> str:
         d = await self.ops["author"].ok("POST", "/v1/policies", json={"key": key, "document": doc})

@@ -1,8 +1,17 @@
-"""Static conflict analysis over the decidable subset (policy-studio design 3).
+"""Static conflict analysis (policy-studio design 3).
 
-A rule is analyzable when its condition is a conjunction (``all``) made only of
-``path_under`` and ``table_in`` leaves. Other rules are reported as
-``not_analyzable``; they are never silently treated as conflict-free.
+Each rule gets a *region* over three dimensions: tools, path prefixes and tables.
+
+* An **exact** region means the rule's conditions are fully captured by those dimensions.
+* An **envelope** region is a sound over-approximation (a superset of the calls the rule can
+  match). It is produced when a rule uses conditions outside the model, such as data labels or
+  argument values. Those conditions can only narrow the rule, so ignoring them never hides a
+  possible overlap, but it also means containment cannot be *proven*.
+
+Findings therefore come in two strengths. Definite findings need exact regions where the proof
+requires it. "Possible" findings are reported when only envelopes overlap or nest. A rule that
+uses unsupported conditions is always reported (``not_analyzable``) with the condition names,
+and is never treated as conflict-free.
 """
 
 from __future__ import annotations
@@ -11,8 +20,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from agent_boundary.policy.guards import path_under
-
-ANY = None  # unconstrained dimension
 
 
 @dataclass(frozen=True)
@@ -33,35 +40,52 @@ class Region:
     prefixes: frozenset[str] | None
     tables: frozenset[str] | None
     empty: bool = False
+    exact: bool = True
+    unsupported: tuple[str, ...] = ()
 
 
-def _leaves(cond: dict[str, Any]) -> list[dict[str, Any]] | None:
+def _merge_any(children: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Union of same-kind leaves: any[path_under a, path_under b] is path_under(a union b)."""
+    kinds = set()
+    for c in children:
+        ((name, body),) = c.items()
+        kinds.add((name, body.get("arg") if name == "path_under" else None))
+    if len(kinds) != 1:
+        return None
+    ((name, arg),) = kinds
+    if name == "path_under":
+        return {"path_under": {"arg": arg,
+                               "prefixes": sorted({p for c in children
+                                                   for p in c["path_under"]["prefixes"]})}}
+    if name == "table_in":
+        return {"table_in": {"tables": sorted({t for c in children
+                                               for t in c["table_in"]["tables"]})}}
+    return None
+
+
+def _walk(cond: dict[str, Any], leaves: list[dict[str, Any]], unsupported: list[str]) -> None:
     ((name, body),) = cond.items()
-    if name != "all":
-        return None
-    out: list[dict[str, Any]] = []
-    for child in body:
-        ((cn, _),) = child.items()
-        if cn == "all":
-            sub = _leaves(child)
-            if sub is None:
-                return None
-            out.extend(sub)
-        elif cn in ("path_under", "table_in"):
-            out.append(child)
+    if name == "all":
+        for child in body:
+            _walk(child, leaves, unsupported)
+    elif name in ("path_under", "table_in"):
+        leaves.append(cond)
+    elif name == "any" and body and all(
+        next(iter(c)) in ("path_under", "table_in") for c in body
+    ):
+        merged = _merge_any(body)
+        if merged is not None:
+            leaves.append(merged)
         else:
-            return None
-    return out
+            unsupported.append("any")
+    else:
+        unsupported.append(name)
 
 
-def _prefix_overlap(a: str, b: str) -> bool:
-    return path_under(a, b) or path_under(b, a)
-
-
-def region_of(rule: dict[str, Any]) -> Region | None:
-    leaves = _leaves(rule["when"])
-    if leaves is None:
-        return None
+def region_of(rule: dict[str, Any]) -> Region:
+    leaves: list[dict[str, Any]] = []
+    unsupported: list[str] = []
+    _walk(rule["when"], leaves, unsupported)
     tools = None if "*" in rule["tools"] else frozenset(rule["tools"])
     prefixes: set[str] | None = None
     tables: set[str] | None = None
@@ -72,17 +96,17 @@ def region_of(rule: dict[str, Any]) -> Region | None:
             new = set(body["prefixes"])
             if prefixes is None:
                 prefixes = new
-            else:  # intersection of unions of prefixes: keep the deeper prefix of overlapping pairs
-                keep = {a if path_under(a, b) else b for a in prefixes for b in new
-                        if _prefix_overlap(a, b)}
-                prefixes = keep
-                empty = empty or not keep
+            else:
+                prefixes = {a if path_under(a, b) else b for a in prefixes for b in new
+                            if path_under(a, b) or path_under(b, a)}
+                empty = empty or not prefixes
         else:
             new_t = set(body["tables"])
             tables = new_t if tables is None else tables & new_t
             empty = empty or not tables
     return Region(tools, None if prefixes is None else frozenset(prefixes),
-                  None if tables is None else frozenset(tables), empty)
+                  None if tables is None else frozenset(tables), empty,
+                  exact=not unsupported, unsupported=tuple(sorted(set(unsupported))))
 
 
 def _subset_tools(a: frozenset[str] | None, b: frozenset[str] | None) -> bool:
@@ -90,69 +114,82 @@ def _subset_tools(a: frozenset[str] | None, b: frozenset[str] | None) -> bool:
 
 
 def contained(a: Region, b: Region) -> bool:
-    """True if every call matched by region ``a`` is matched by region ``b``."""
+    """True if the envelope of ``a`` lies inside the envelope of ``b`` (both over-approximate)."""
     if a.empty:
         return True
     if not _subset_tools(a.tools, b.tools):
         return False
     if b.prefixes is not None:
-        if a.prefixes is None:
+        if a.prefixes is None or not all(any(path_under(p, q) for q in b.prefixes)
+                                         for p in a.prefixes):
             return False
-        if not all(any(path_under(p, q) for q in b.prefixes) for p in a.prefixes):
-            return False
-    if b.tables is not None:
-        if a.tables is None or not a.tables <= b.tables:
-            return False
+    if b.tables is not None and (a.tables is None or not a.tables <= b.tables):
+        return False
     return True
 
 
 def overlaps(a: Region, b: Region) -> bool:
+    """True if the envelopes may share a call. Sound: never False when a real overlap exists."""
     if a.empty or b.empty:
         return False
     if a.tools is not None and b.tools is not None and not (a.tools & b.tools):
         return False
     if a.prefixes is not None and b.prefixes is not None and not any(
-        _prefix_overlap(p, q) for p in a.prefixes for q in b.prefixes
+        path_under(p, q) or path_under(q, p) for p in a.prefixes for q in b.prefixes
     ):
         return False
     return not (a.tables is not None and b.tables is not None and not (a.tables & b.tables))
 
 
+def _why(r: Region) -> str:
+    return ", ".join(r.unsupported)
+
+
 def analyze(ir: dict[str, Any], registry_tools: set[str] | None = None) -> list[Finding]:
     findings: list[Finding] = []
     pre = [r for r in ir["rules"] if r["phase"] == "pre"]
-    regions: dict[str, Region | None] = {r["id"]: region_of(r) for r in pre}
+    reg = {r["id"]: region_of(r) for r in pre}
     for r in pre:
-        if regions[r["id"]] is None:
+        region = reg[r["id"]]
+        if not region.exact:
             findings.append(Finding(
                 "not_analyzable", "warning", (r["id"],),
-                "rule uses conditions outside the analyzable subset; no conflict claim is made",
-            ))
-        elif regions[r["id"]].empty:  # type: ignore[union-attr]
+                f"rule {r['id']} uses conditions the analyzer cannot reason about "
+                f"({_why(region)}); it was analyzed only by tool, path and table scope, so "
+                "findings involving it are marked possible and no conflict-free claim is made"))
+        elif region.empty:
             findings.append(Finding("unreachable_rule", "warning", (r["id"],),
                                     "rule conditions can never be satisfied together"))
     for a in pre:
-        ra = regions[a["id"]]
-        if ra is None or a["effect"] != "allow":
+        ra = reg[a["id"]]
+        if a["effect"] != "allow" or ra.empty:
             continue
         for d in pre:
-            rd = regions[d["id"]]
-            if rd is None or d["effect"] != "deny" or d["id"] == a["id"]:
+            rd = reg[d["id"]]
+            if d["effect"] != "deny" or d["id"] == a["id"] or not contained(ra, rd):
                 continue
-            if contained(ra, rd) and not ra.empty:
+            if rd.exact:
                 findings.append(Finding(
                     "shadowed_allow", "warning", (a["id"], d["id"]),
-                    f"allow rule {a['id']} is fully covered by deny rule {d['id']}",
-                ))
+                    f"allow rule {a['id']} is fully covered by deny rule {d['id']}"))
+            else:
+                findings.append(Finding(
+                    "possibly_shadowed_allow", "info", (a["id"], d["id"]),
+                    f"deny rule {d['id']} may cover allow rule {a['id']} depending on "
+                    f"{_why(rd)}; not provable statically"))
         for q in pre:
-            rq = regions[q["id"]]
-            if rq is None or q["effect"] != "require_approval":
+            rq = reg[q["id"]]
+            if q["effect"] != "require_approval" or not overlaps(ra, rq):
                 continue
-            if overlaps(ra, rq):
+            if ra.exact and rq.exact:
                 findings.append(Finding(
                     "approval_overlaps_allow", "info", (a["id"], q["id"]),
-                    f"allow rule {a['id']} overlaps approval rule {q['id']}; approval wins there",
-                ))
+                    f"allow rule {a['id']} overlaps approval rule {q['id']}; approval wins there"))
+            else:
+                findings.append(Finding(
+                    "possible_overlap", "info", (a["id"], q["id"]),
+                    f"allow rule {a['id']} may overlap approval rule {q['id']}; at least one "
+                    "depends on conditions the analyzer cannot reason about"))
     if registry_tools is not None:
         for tool in sorted(registry_tools):
             if not any(

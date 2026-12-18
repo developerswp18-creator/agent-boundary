@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { PolicyComposer } from "@/components/PolicyComposer";
 import { Badge, Empty, ErrorBox, Json, Loading, stateTone } from "@/components/ui";
 import { useSession } from "../layout";
 
@@ -18,6 +19,7 @@ export default function Policies() {
   const [key, setKey] = useState("default");
   const [selected, setSelected] = useState<string | null>(null);
   const [out, setOut] = useState<unknown>(null);
+  const [requireTests, setRequireTests] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const author = me.roles.includes("policy_author");
   const publisher = me.roles.includes("policy_publisher");
@@ -45,7 +47,13 @@ export default function Policies() {
           <div className="row" style={{ marginTop: "0.6rem" }}>
             <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/validate`, { method: "POST" }))}>Validate and analyze</button>
             <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/run-tests`, { method: "POST" }))}>Run saved tests</button>
-            {publisher && <button className="primary" onClick={() => act.mutate(() => api(`/v1/policies/${selected}/publish`, { json: { require_tests_pass: false } }))}>Publish</button>}
+            {publisher && (
+              <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", margin: 0 }}>
+                <input type="checkbox" style={{ width: "auto" }} checked={requireTests} onChange={(e) => setRequireTests(e.target.checked)} />
+                Require saved tests to pass before publishing
+              </label>
+            )}
+            {publisher && <button className="primary" onClick={() => act.mutate(() => api(`/v1/policies/${selected}/publish`, { json: { require_tests_pass: requireTests } }))}>Publish</button>}
             {publisher && <button className="primary" onClick={() => { if (window.confirm("Activate this version for all new calls?")) act.mutate(() => api("/v1/policy-activations", { json: { policy_version_id: selected } })); }}>Activate</button>}
             <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}`).then((v) => { setText(JSON.stringify((v as { document: unknown }).document, null, 2)); return v; }))}>Load document into editor</button>
           </div>
@@ -61,6 +69,9 @@ export default function Policies() {
           <div className="row" style={{ marginTop: "0.6rem" }}>
             <button className="primary" onClick={() => act.mutate(() => api("/v1/policies", { json: { key, document: parse() } }))}>Save as new draft version</button>
           </div>
+          <h2>Visual composer</h2>
+          <p className="muted">Edits the same document as the JSON editor above. Anything it does not model is preserved exactly.</p>
+          <PolicyComposer text={text} onChange={setText} />
         </>
       )}
       {err && <p className="err" role="alert">{err}</p>}
@@ -76,9 +87,12 @@ export default function Policies() {
 }
 
 function IssuesView({ value }: { value: unknown }) {
-  const v = value as { issues?: Issue[]; findings?: Finding[] };
+  const v = value as { issues?: Issue[]; findings?: Finding[]; status?: string; total?: number; failed?: number };
   return (
     <>
+      {v.status === "not_tested" && <p role="status" data-testid="tests-status"><Badge tone="hold">Not tested</Badge> No test cases exist for this version, so nothing has been verified. Add test cases before relying on this result.</p>}
+      {v.status === "passed" && <p role="status" data-testid="tests-status"><Badge tone="ok">Passed</Badge> All {v.total} saved test case(s) passed.</p>}
+      {v.status === "failed" && <p role="status" data-testid="tests-status"><Badge tone="deny">Failed</Badge> {v.failed} of {v.total} saved test case(s) failed.</p>}
       {v.issues && v.issues.length > 0 && <ul className="err">{v.issues.map((i, n) => <li key={n}><span className="mono">{i.pointer || "/"}</span> {i.message}</li>)}</ul>}
       {v.findings && v.findings.length > 0 && <ul>{v.findings.map((f, n) => <li key={n}><Badge tone="hold">{f.code}</Badge> {f.message}</li>)}</ul>}
     </>

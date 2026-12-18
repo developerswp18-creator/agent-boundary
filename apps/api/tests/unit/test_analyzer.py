@@ -55,3 +55,54 @@ def test_no_default_coverage_for_registry_tools():
     ir = ir_of([{"id": "A", "effect": "allow", "tools": ["filesystem__read_file"]}])
     found = codes(ir, {"filesystem__read_file", "postgres__select_rows"})
     assert ("no_default_coverage", ()) in found
+
+
+def test_label_dependent_deny_is_explicitly_uncertain_not_conflict_free():
+    """R4-style rule: deny on a data label. Never silently classified as conflict-free."""
+    ir = ir_of([
+        {"id": "A", "effect": "allow", "tools": ["filesystem__read_file"],
+         "when": {"all": [{"path_under": {"arg": "path", "prefixes": ["/public"]}}]}},
+        {"id": "R4", "effect": "deny", "tools": ["*"],
+         "when": {"any": [{"label_in": {"labels": ["restricted"]}}]}},
+    ])
+    findings = analyze(ir)
+    codes_ = {(f.code, f.rule_ids) for f in findings}
+    assert ("not_analyzable", ("R4",)) in codes_
+    assert ("possibly_shadowed_allow", ("A", "R4")) in codes_
+    assert not any(f.code == "shadowed_allow" for f in findings)  # not provable, so not claimed
+    msg = next(f.message for f in findings if f.code == "not_analyzable")
+    assert "label_in" in msg or "any" in msg
+
+
+def test_any_of_path_prefixes_is_merged_and_remains_exact():
+    ir = ir_of([
+        {"id": "A", "effect": "allow", "tools": ["filesystem__read_file"],
+         "when": {"all": [{"path_under": {"arg": "path", "prefixes": ["/a/x"]}}]}},
+        {"id": "D", "effect": "deny", "tools": ["filesystem__read_file"],
+         "when": {"any": [{"path_under": {"arg": "path", "prefixes": ["/a"]}},
+                          {"path_under": {"arg": "path", "prefixes": ["/b"]}}]}},
+    ])
+    found = codes(ir)
+    assert ("shadowed_allow", ("A", "D")) in found
+    assert not any(c == "not_analyzable" for c, _ in found)
+
+
+def test_possible_overlap_when_an_approval_rule_has_unsupported_conditions():
+    ir = ir_of([
+        {"id": "A", "effect": "allow", "tools": ["filesystem__write_file"]},
+        {"id": "Q", "effect": "require_approval", "tools": ["filesystem__write_file"],
+         "when": {"all": [{"arg_le": {"arg": "limit", "value": 5}}]}},
+    ])
+    found = codes(ir)
+    assert ("possible_overlap", ("A", "Q")) in found
+    assert ("not_analyzable", ("Q",)) in found
+    assert not any(c == "approval_overlaps_allow" for c, _ in found)
+
+
+def test_disjoint_tools_never_report_overlap_even_with_unsupported_conditions():
+    ir = ir_of([
+        {"id": "A", "effect": "allow", "tools": ["filesystem__read_file"]},
+        {"id": "Q", "effect": "require_approval", "tools": ["postgres__insert_row"],
+         "when": {"any": [{"label_in": {"labels": ["pii"]}}]}},
+    ])
+    assert not any(c in ("possible_overlap", "approval_overlaps_allow") for c, _ in codes(ir))

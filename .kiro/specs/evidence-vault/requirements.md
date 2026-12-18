@@ -20,6 +20,7 @@ Operator-controlled logs are not credible evidence. A third party needs a way to
 | EV-R04 | A standalone verifier shall verify a bundle offline with only its own dependencies. | slice | EV-03, EV-04, EV-10 |
 | EV-R05 | The database role used by the application shall not be able to update or delete events. | slice | EV-06 |
 | EV-R06 | If an event cannot be appended, then the originating operation shall not proceed. | slice | EV-09 |
+| EV-R11 | Overdue checkpoint signing shall fail readiness and deny new calls. | EV-12 |
 | EV-R07 | The UI and documentation shall state that the vault is tamper-evident and not immutable, with the limits. | slice | EV-11 |
 | EV-R08 | The system shall support key rotation with retired keys remaining verifiable. | P1 | EV-07 |
 | EV-R09 | The system shall support optional external anchoring of checkpoints. | P1 option | none yet |

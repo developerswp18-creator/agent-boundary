@@ -34,13 +34,13 @@ ignore = ["S101"]  # asserts are used in tests; production code does not rely on
 "apps/api/src/agent_boundary/api/routes.py" = ["B008", "A002"]
 "**/tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "RUF001", "E501"]
 "scripts/**" = ["S603", "S607"]
-"tools/**" = ["ASYNC221", "ASYNC240", "ASYNC230", "S603", "S607", "E501"]
+"tools/**" = ["ASYNC221", "ASYNC240", "ASYNC230", "S603", "S607", "S104", "S105", "E501"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-testpaths = ["apps/api/tests", "apps/upstreams/tests", "packages/verifier/tests"]
+testpaths = ["apps/api/tests", "apps/upstreams/tests", "packages/verifier/tests", "tools/tests"]
 addopts = "-s"
 markers = [
   "integration: needs PostgreSQL (AB_TEST_DATABASE_URL)",

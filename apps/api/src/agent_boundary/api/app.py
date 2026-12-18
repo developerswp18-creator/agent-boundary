@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
             try:
                 for tid in await task_svc.sweep_expired(db):
                     gateway.cancel_task_calls(tid)
+                await gateway.recover()
             except Exception:
                 log.exception("sweep failed")
             with contextlib.suppress(TimeoutError):
@@ -92,6 +93,11 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        from agent_boundary.observability import redaction
+
+        redaction.install()
+        for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+            redaction.install(logging.getLogger(name))
         async with db.begin() as conn:
             await signer.register(conn)
             rows = (await conn.execute(text("SELECT name, command, args, env_names FROM"

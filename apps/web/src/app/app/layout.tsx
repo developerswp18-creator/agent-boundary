@@ -20,6 +20,7 @@ const NAV = [
   ["/app/tasks", "Tasks"],
   ["/app/approvals", "Approvals"],
   ["/app/policies", "Policies"],
+  ["/app/registry", "Upstream registry"],
   ["/app/topology", "Topology"],
   ["/app/evidence", "Evidence"],
   ["/app/health", "Health and alerts"],

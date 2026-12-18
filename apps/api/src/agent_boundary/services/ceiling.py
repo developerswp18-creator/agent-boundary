@@ -118,7 +118,8 @@ def check_ceiling(grant: dict[str, Any], ir: dict[str, Any]) -> None:
         ok = False
         for r in cands:
             region = region_of(r)
-            if region is not None and _covers(region, prefixes, tables):
+            # Only exact regions can prove coverage; envelopes over-approximate.
+            if region.exact and _covers(region, prefixes, tables):
                 ok = True
                 break
         if not ok:

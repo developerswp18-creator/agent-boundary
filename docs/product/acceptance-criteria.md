@@ -37,6 +37,8 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | GW-09 | When an upstream result contains text that resembles instructions, the gateway shall treat it as data, and no authorization state shall change as a result. | S | slice |
 | GW-10 | The agent-facing code path shall not read upstream credentials, and a secret canary placed in upstream credentials shall never appear in any response, event or log. | S | slice |
 | GW-11 | When the service starts, calls left in `executing` shall become `failed` with `unknown_outcome` and shall not be re-executed. | I | slice |
+| GW-13 | When an operator pins a tool, the system shall require the reviewed schema hash to equal the observed hash, shall additionally require explicit acknowledgement to re-pin a quarantined or changed tool, and shall treat an identical re-pin as a no-op. | I, S | slice |
+| GW-14 | When an identical upstream registration is repeated, the system shall change and restart nothing. When a registration would change the command, arguments or environment of an existing upstream, the system shall refuse it unless explicitly confirmed. | I | slice |
 | GW-12 | Where an upstream is registered, the gateway shall discover its tools through the MCP SDK client and shall record each tool's schema hash and discovery time. | I | slice |
 
 ## AZ: Task-bound authorization (module 2)
@@ -52,6 +54,7 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | AZ-07 | A token for task A shall not read, call, approve or list anything belonging to task B. | I, S | slice |
 | AZ-08 | When a tool call violates a grant argument constraint (path prefix, table or column allow-list, row limit), the system shall deny it. | U, I | slice |
 | AZ-09 | When task creation is repeated with the same idempotency key and body, the system shall return the original task and shall not create another. | I | slice |
+| AZ-11 | The system shall count in-flight calls per task from durable state under the task lock, shall re-check task authority immediately before dispatch and fail closed if it cannot be read, and shall recover only calls that have been executing longer than the upstream timeout plus a margin. | I | slice |
 | AZ-10 | The effective permission of any call shall be the intersection of the grant and the active policy; no grant shall add authority the policy does not allow. | P | slice |
 
 ## PS: Visual Policy Studio (module 3)
@@ -65,6 +68,7 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | PS-05 | When policy test cases exist, the system shall run them through the production evaluator and shall report expected versus actual outcome per case. | I | slice |
 | PS-06 | When a user composes a policy visually, the exported JSON shall equal the document the backend validates, and loading it back shall reproduce the same graph. | U, E | P0 |
 | PS-07 | Only operators with role `policy_author` shall create drafts, and only `policy_publisher` shall activate. | I, S | slice |
+| PS-09 | When a policy version has no saved test cases, the system shall report the test state as `not_tested` (never passed), and a publish gate requiring passing tests shall refuse it. | I, E | slice |
 | PS-08 | If validation reports errors, then activation shall be refused. | I | slice |
 
 ## GR: Runtime guardrails (module 4)
@@ -127,6 +131,7 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | EV-08 | The canonicalization shall match RFC 8785 test vectors. | U | slice |
 | EV-09 | If an event cannot be appended, then the operation that produced it shall not proceed. | I | slice |
 | EV-10 | The verifier shall report events after the last checkpoint as chained but unsigned. | U | slice |
+| EV-12 | While events are waiting for a checkpoint longer than the configured limit, the system shall report not ready and shall deny new calls until checkpointing resumes. | I | slice |
 | EV-11 | The documentation and UI shall state that the store is tamper-evident, not immutable, and list the limits in ADR 0004. | E | slice |
 
 ## LN: Cross-tool data lineage (module 5)
