@@ -93,7 +93,7 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | HA-04 | If a retried call's normalized arguments differ in any way from the approved ones, then the approval shall not apply. | I, S | slice |
 | HA-05 | When a pending approval reaches its expiry, the system shall mark it expired, and a later approve attempt shall fail with a conflict. | I | slice |
 | HA-06 | When an approver rejects, the system shall record the reason and shall deny later retries with `approval_rejected`. | I | slice |
-| HA-07 | When an approved call is retried, the system shall re-evaluate the current active policy, and a current deny shall prevail over the approval. | I | slice |
+| HA-07 | When an approved call is retried, the system shall re-evaluate it with current state, and a current deny (for example a budget or time condition) shall prevail over the approval. If the active policy version differs from the one bound in the approval, the approval shall not apply. | I | slice |
 | HA-08 | If two approvers decide concurrently, then exactly one decision shall be recorded. | I | slice |
 | HA-09 | The approval screen shall show the exact normalized arguments, the triggering rule, the task and the budget state. | E | P0 |
 | HA-10 | The system shall record approval requests, decisions and consumption as evidence events including the operator identity. | I | slice |
