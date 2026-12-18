@@ -13,6 +13,12 @@ READ = {"path": "/public/README.txt"}
 WRITE = {"path": "/scratch/st.txt", "content": "x"}
 
 
+def _doc_text() -> str:
+    from pathlib import Path
+
+    return (Path(__file__).resolve().parents[4] / "docs/operations/role-permissions.md").read_text()
+
+
 def _concrete(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000000", path)
 
@@ -112,15 +118,12 @@ async def test_approvals_carry_review_context(stack):
 
 async def test_role_permissions_doc_matches_declarations(stack):
     """ST-03: docs/operations/role-permissions.md lists exactly the declared routes and roles."""
-    from pathlib import Path
-
     from agent_boundary.api.deps import route_declarations
 
     all_roles = {"admin", "approver", "auditor", "policy_author", "policy_publisher",
                  "task_issuer"}
-    doc = Path(__file__).resolve().parents[4] / "docs/operations/role-permissions.md"
     documented: dict[str, set[str]] = {}
-    for line in doc.read_text().splitlines():
+    for line in _doc_text().splitlines():
         m = re.match(r"\| `([A-Z]+ [^`]+)` \| (.+) \|$", line)
         if m:
             cell = m.group(2).strip()
