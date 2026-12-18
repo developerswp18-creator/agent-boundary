@@ -25,6 +25,8 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Compression buffers proxied text/event-stream responses, which would stall the live timeline.
+  compress: false,
   async rewrites() {
     // Same-origin proxy so the session cookie and the SSE stream need no CORS.
     return [{ source: "/v1/:path*", destination: `${API_URL}/v1/:path*` }];

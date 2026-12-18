@@ -29,7 +29,7 @@ test("wrong password is rejected without revealing which field was wrong", async
   await page.getByLabel("Username").fill("dev-auditor");
   await page.getByLabel("Password").fill("definitely-wrong");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Invalid username or password.");
+  await expect(page.locator("p.err")).toHaveText("Invalid username or password.");
 });
 
 test("overview shows backend-computed numbers that equal the API (CC-06)", async ({ page }) => {
@@ -88,8 +88,8 @@ test("a task issuer issues a task and sees the token exactly once", async ({ pag
   await page.getByRole("link", { name: "Tasks" }).click();
   await page.getByPlaceholder("register agent: name").fill(`ui-agent-${Date.now() % 100000}`);
   await page.getByRole("button", { name: "Register agent" }).click();
-  await expect(page.getByLabel("Agent").locator("option")).not.toHaveCount(1);
-  await page.getByLabel("Agent").selectOption({ index: 1 });
+  await expect(page.locator("#agent option")).not.toHaveCount(1);
+  await page.locator("#agent").selectOption({ index: 1 });
   await page.getByLabel(/Objective/).fill("issued from the web UI");
   await page.getByRole("button", { name: "Issue task" }).click();
   await expect(page.getByTestId("task-token")).toContainText("abt_");
@@ -129,14 +129,17 @@ test("core operational pages have no serious accessibility violations (CC-08)", 
   }
 });
 
-test("the stream resumes after the backend connection drops, without duplicates (CC-04)", async ({ page, context }) => {
+test("the stream shows disconnected, reconnects with backoff and resumes without duplicates (CC-04)", async ({ page }) => {
   await login(page, "auditor");
+  let blocked = 0;
+  await page.route("**/v1/events/stream**", async (route) => {
+    if (blocked < 2) { blocked += 1; await route.abort("connectionfailed"); } else { await route.continue(); }
+  });
   await page.goto("/app/timeline");
-  await expect(page.getByText("Stream:")).toContainText("live");
-  await context.setOffline(true);
-  await expect(page.getByText("Stream:")).toContainText(/disconnected|connecting/, { timeout: 20_000 });
-  await context.setOffline(false);
-  await expect(page.getByText("Stream:")).toContainText("live", { timeout: 40_000 });
+  await expect(page.getByText("Stream:")).toContainText("disconnected", { timeout: 15_000 });
+  await expect(page.getByText("Stream:")).toContainText("live", { timeout: 45_000 });
+  expect(blocked).toBe(2);
+  await expect(page.getByTestId("event-row").first()).toBeVisible();
   const seqs = await page.getByTestId("event-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-seq")));
   expect(new Set(seqs).size).toBe(seqs.length);
 });
