@@ -12,5 +12,5 @@ Nothing started. Check only after implementation and passing CI. Depends on M3b 
 - [x] T-AZ-08 Cross-task isolation tests and route enumeration test. Verify: AZ-07. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-AZ-09 Effective-permission property test. Verify: AZ-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-AZ-10 Operator routes with role and CSRF checks. Verify: security tests for each route. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
-- [ ] T-AZ-11 Task UI (form, list, revoke, token once). Verify: Playwright, axe.
+- [x] T-AZ-11 Task UI (form, list, revoke, token once). Verify: Playwright, axe. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-AZ-12 Docs: authorization model and limits in `docs/security/`. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)

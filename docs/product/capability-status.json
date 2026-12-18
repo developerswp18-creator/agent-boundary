@@ -1,0 +1,78 @@
+{
+  "updated": "2026-12-18",
+  "evidence": "docs/security/implemented-controls.md",
+  "modules": [
+    {
+      "id": "01",
+      "name": "Universal AI Agent and MCP Gateway",
+      "status": "backend verified",
+      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine. Registry UI pending."
+    },
+    {
+      "id": "02",
+      "name": "Task-Bound Authorization Engine",
+      "status": "backend verified",
+      "note": "Grants, expiry, revocation, budgets. Task screens implemented."
+    },
+    {
+      "id": "03",
+      "name": "Visual Policy Studio",
+      "status": "in progress",
+      "note": "Versioned API and JSON editor. Visual composer not built."
+    },
+    {
+      "id": "04",
+      "name": "Runtime Guardrail Engine",
+      "status": "backend verified",
+      "note": "Deterministic evaluator, path and database guards, redaction."
+    },
+    {
+      "id": "05",
+      "name": "Cross-Tool Data Lineage",
+      "status": "planned",
+      "note": "Not started."
+    },
+    {
+      "id": "06",
+      "name": "Human Authorization Center",
+      "status": "backend verified",
+      "note": "Bound single-use approvals. Inbox implemented."
+    },
+    {
+      "id": "07",
+      "name": "Isolated Execution Environment",
+      "status": "planned",
+      "note": "Not started."
+    },
+    {
+      "id": "08",
+      "name": "Real-Time Command Center",
+      "status": "in progress",
+      "note": "Live stream, tasks, calls, alerts, topology, health."
+    },
+    {
+      "id": "09",
+      "name": "Boundary Verification Laboratory",
+      "status": "planned",
+      "note": "Not started."
+    },
+    {
+      "id": "10",
+      "name": "Execution Replay and Policy Time Machine",
+      "status": "planned",
+      "note": "Decision re-evaluation endpoint exists. Replay not built."
+    },
+    {
+      "id": "11",
+      "name": "Cryptographic Evidence Vault",
+      "status": "backend verified",
+      "note": "Hash chain, signed checkpoints, offline verifier. Tamper-evident, not immutable."
+    },
+    {
+      "id": "12",
+      "name": "Restricted AI Security Analyst",
+      "status": "planned",
+      "note": "Not started. Needs model credentials."
+    }
+  ]
+}

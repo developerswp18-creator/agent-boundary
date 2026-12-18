@@ -7,10 +7,10 @@ Dependencies follow `docs/product/implementation-roadmap.md`.
 ## M2 Scaffold (enabler)
 
 - [x] S-01 Create uv workspace (`apps/api`, `apps/upstreams`, `packages/verifier`) with `pyproject.toml`, `uv.lock`, ruff, mypy strict config. Verify: CI `uv sync --locked`, `ruff check`, `mypy`. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
-- [ ] S-02 Create pnpm workspace (`apps/web`) with Next.js, TypeScript strict, Tailwind, Vitest, Playwright config. Verify: CI `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`.
-- [ ] S-03 Triage the 2 `pnpm audit` findings from the probe; record decision. Verify: audit output attached to the commit message or ADR note.
+- [x] S-02 Create pnpm workspace (`apps/web`) with Next.js, TypeScript strict, Tailwind, Vitest, Playwright config. Verify: CI `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] S-03 Triage the 2 `pnpm audit` findings from the probe; record decision. Verify: audit output attached to the commit message or ADR note. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] S-04 `infra/compose.yaml` with PostgreSQL 16, networks per design section 1, health checks, throwaway-secret bootstrap script. Verify: CI `docker compose up --wait`. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852740)
-- [ ] S-05 CI workflow: lint, type, unit, integration (service container), frontend build. Verify: green run.
+- [x] S-05 CI workflow: lint, type, unit, integration (service container), frontend build. Verify: green run. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] S-06 Alembic baseline and role-creation migration. Verify: upgrade from empty and downgrade in CI. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 
 ## M3a Evidence core (EV)
@@ -64,13 +64,13 @@ Dependencies follow `docs/product/implementation-roadmap.md`.
 
 ## M9 Command center (see `command-center` spec)
 
-- [ ] S-80 Event stream, summary endpoints, health, alerts per `command-center/tasks.md`. Verify: CC-01, CC-06, CC-07, CC-09.
-- [ ] S-81 UI per `command-center/tasks.md`. Verify: CC-02..CC-04, CC-08, CC-10, E2E-05, HA-09.
+- [x] S-80 Event stream, summary endpoints, health, alerts per `command-center/tasks.md`. Verify: CC-01, CC-06, CC-07, CC-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] S-81 UI per `command-center/tasks.md`. Verify: CC-02..CC-04, CC-08, CC-10, E2E-05, HA-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 
 ## M10 Policy studio (see `policy-studio` spec)
 
-- [ ] S-90 Per `policy-studio/tasks.md`. Verify: PS-03..PS-08.
+- [ ] S-90 Per `policy-studio/tasks.md`. Verify: PS-03..PS-08. **Open:** PS-03, PS-04, PS-05, PS-07 and PS-08 pass (API and analyzer tests in CI). PS-06 (visual composer round trip) is not met: the node-graph composer and the Monaco editor are not built, and the policies page is a validated JSON textarea.
 
 ## Slice exit
 
-- [ ] S-99 Slice exit. Verify: all criteria referenced in `requirements.md` pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`.
+- [ ] S-99 Slice exit. **Open** until S-90 closes and the policy studio UI task T-PS-08/T-PS-09 pass. Verify: all criteria referenced in `requirements.md` pass in one CI run on `develop`; verification report for V-01..V-04, V-06, V-10, V-13 committed; limits documented in `docs/security/`.

@@ -57,3 +57,11 @@ Prometheus counters and histograms are real (`/metrics` is disabled unless `AB_M
 | NF-04 ledger appends per second | about 570 to 590, sequential and concurrent | 50232852680 |
 
 NF-02 (event to browser latency) and NF-03 (verifier throughput) are not measured yet.
+
+## Web application
+
+- Same-origin proxy for `/v1`, `HttpOnly` session cookie, CSRF header on mutations, response compression disabled so the event stream is not buffered. React escapes all rendered values; call arguments and objectives are shown as text or formatted JSON only.
+- Tested: login failure message, unauthenticated redirect, displayed events equal the API for their sequence range, reconnect after a blocked stream without duplicate rows, approval decision recorded by the backend, task token shown once, axe scan of seven operational pages and the narrative (serious and critical rules, narrative with color-contrast excluded).
+- Narrative: static alternative under reduced motion and without WebGL; no request to `/v1`; module chips generated from `docs/product/capability-status.json`. Frame times are captured on a CI runner with software rendering and are not a performance claim (run 50234961320 logged p50 16.7 ms, p95 50 to 83 ms in two runs).
+
+**Known gaps:** the Content-Security-Policy still allows `unsafe-inline` scripts (no nonce). Color contrast on the narrative has not been audited. The Monaco editor and visual policy composer are not built. GPU resource disposal on unmount (NR-06) and real-hardware frame budgets (NR-05) are not verified. Keyboard-only scripts exist for the narrative controls, not for every operational view.

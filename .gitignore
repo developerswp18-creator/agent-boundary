@@ -99,3 +99,4 @@ tmp/
 # ---- Generated evidence and exports (local only) ----
 evidence-export/
 *.evidence.local.json
+apps/web/src/lib/capabilities.generated.ts

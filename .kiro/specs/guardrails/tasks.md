@@ -13,5 +13,5 @@ Nothing started. Check only after implementation and passing CI. Depends on M2 a
 - [x] T-GR-09 Import scan for LLM clients. Verify: GR-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-GR-10 Fail-closed wiring for unavailable evaluator or ledger. Verify: GR-11. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-GR-11 Benchmark. Verify: GR-09 reported with method and hardware label. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
-- [ ] T-GR-12 Decision explanation UI. Verify: Playwright, axe, CC-10.
+- [x] T-GR-12 Decision explanation UI. Verify: Playwright, axe, CC-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-GR-13 Docs: guard behavior and known limits. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)

@@ -1,0 +1,78 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, ApiError, setCsrf, type Me } from "@/lib/api";
+import { Loading } from "@/components/ui";
+
+const SessionContext = createContext<Me | null>(null);
+export const useSession = () => {
+  const me = useContext(SessionContext);
+  if (!me) throw new Error("no session");
+  return me;
+};
+
+const NAV = [
+  ["/app", "Overview"],
+  ["/app/timeline", "Live timeline"],
+  ["/app/tasks", "Tasks"],
+  ["/app/approvals", "Approvals"],
+  ["/app/policies", "Policies"],
+  ["/app/topology", "Topology"],
+  ["/app/evidence", "Evidence"],
+  ["/app/health", "Health and alerts"],
+] as const;
+
+export default function AppLayout({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const path = usePathname();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/v1/auth/me") });
+
+  useEffect(() => {
+    if (me.data) setCsrf(me.data.csrf_token);
+    if (me.error instanceof ApiError && me.error.status === 401) router.replace("/login");
+  }, [me.data, me.error, router]);
+
+  if (!me.data) return <main id="main" className="content">{me.error && !(me.error instanceof ApiError && me.error.status === 401) ? <p className="err" role="alert">The service is unavailable.</p> : <Loading what="session" />}</main>;
+
+  async function logout() {
+    await api("/v1/auth/logout", { method: "POST" });
+    router.replace("/login");
+  }
+
+  return (
+    <SessionContext.Provider value={me.data}>
+      <div className="shell">
+        <aside className="side">
+          <div className="brand">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+              <path d="M13 1v24" stroke="#5ef2ff" strokeWidth="2" />
+              <path d="M1 6h8m-8 7h8m-8 7h8" stroke="#93a2b5" strokeWidth="2" />
+              <path d="M17 13h8" stroke="#5ef2ff" strokeWidth="2" />
+            </svg>
+            Agent Boundary
+          </div>
+          <nav className="nav" aria-label="Main">
+            {NAV.map(([href, label]) => (
+              <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="who">
+            <div>{me.data.username}</div>
+            <div className="mono">{me.data.roles.join(", ")}</div>
+            <button onClick={logout} style={{ marginTop: "0.6rem" }}>
+              Sign out
+            </button>
+          </div>
+        </aside>
+        <main id="main" className="content">
+          {children}
+        </main>
+      </div>
+    </SessionContext.Provider>
+  );
+}

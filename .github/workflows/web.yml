@@ -1,0 +1,76 @@
+name: web
+
+on:
+  push:
+    branches: [develop, "feat/**", "fix/**", "infra/**"]
+    paths: ["apps/web/**", "docs/product/capability-status.json", "tools/**", "infra/**", "apps/api/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+      - name: Install web dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install --no-frozen-lockfile; fi
+          cp pnpm-lock.yaml /tmp/pnpm-lock.generated.yaml
+      - name: Audit production dependencies
+        run: pnpm audit --prod 2>&1 | tee pnpm-audit.log
+        continue-on-error: true
+      - name: Generate capability data
+        run: pnpm --filter @agent-boundary/web gen
+      - name: Type check
+        run: pnpm --filter @agent-boundary/web typecheck
+      - name: Unit tests
+        run: pnpm --filter @agent-boundary/web test
+      - name: Build
+        run: pnpm --filter @agent-boundary/web build
+        env:
+          API_URL: http://127.0.0.1:8000
+      - name: Install Playwright browser
+        run: pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium
+      - name: Start the backend stack
+        run: |
+          uv sync --all-packages --locked --python 3.12
+          ./infra/dev-up.sh
+          docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
+      - name: Seed real data through the backend
+        run: |
+          uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report live-report.md
+          uv run python tools/seed_ui.py --credentials .docker-data/credentials.tsv
+      - name: Start the web app
+        run: |
+          (cd apps/web && API_URL=http://127.0.0.1:8000 nohup pnpm exec next start -p 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/login >/dev/null && break; sleep 1; done
+      - name: End-to-end tests
+        run: pnpm --filter @agent-boundary/web e2e
+        env:
+          E2E_CREDENTIALS: ${{ github.workspace }}/.docker-data/credentials.tsv
+      - name: Logs on failure
+        if: failure()
+        run: |
+          tail -n 80 web.log || true
+          docker compose --env-file .docker-data/env -f infra/compose.yaml logs --no-color --tail=120 api || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-ci
+          path: |
+            /tmp/pnpm-lock.generated.yaml
+            pnpm-audit.log
+            apps/web/playwright-report
+            apps/web/test-results
