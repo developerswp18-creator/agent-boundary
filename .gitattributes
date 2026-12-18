@@ -1,0 +1,39 @@
+# Normalize line endings to LF in the repository.
+* text=auto eol=lf
+
+# Explicit text types
+*.md   text eol=lf
+*.py   text eol=lf diff=python
+*.ts   text eol=lf
+*.tsx  text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.sql  text eol=lf
+*.rego text eol=lf
+*.glsl text eol=lf
+*.vert text eol=lf
+*.frag text eol=lf
+*.sh   text eol=lf
+Dockerfile text eol=lf
+
+# Binary assets
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
+*.glb  binary
+*.gltf text eol=lf
+*.ktx2 binary
+
+# Lockfiles: do not show in diffs by default, never auto-merge
+pnpm-lock.yaml -diff merge=binary linguist-generated=true
+uv.lock        -diff merge=binary linguist-generated=true
+package-lock.json -diff merge=binary linguist-generated=true

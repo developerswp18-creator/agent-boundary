@@ -1,0 +1,101 @@
+# ---- Secrets and local environment (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.secrets/
+*.secret
+*.secrets.*
+credentials.json
+service-account*.json
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+# ---- Kiro local state (steering and specs ARE tracked) ----
+.kiro/artifacts/
+.kiro/sessions/
+.kiro/cache/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.python-version.local
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+.pyre/
+.pytype/
+
+# ---- Node / frontend ----
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/*
+!.yarn/releases
+!.yarn/plugins
+.next/
+out/
+.turbo/
+.cache/
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Playwright / test output ----
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# ---- Infrastructure / local data ----
+.docker-data/
+.data/
+pgdata/
+redisdata/
+minio-data/
+*.sqlite
+*.sqlite3
+*.db
+terraform.tfstate*
+.terraform/
+
+# ---- Logs and temp ----
+*.log
+logs/
+tmp/
+.tmp/
+
+# ---- Generated evidence and exports (local only) ----
+evidence-export/
+*.evidence.local.json
