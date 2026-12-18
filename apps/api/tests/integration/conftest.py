@@ -47,3 +47,13 @@ async def signer(db):
     async with db.begin() as conn:
         await s.register(conn)
     return s
+
+
+@pytest_asyncio.fixture(scope="session")
+async def stack(migrated, tmp_path_factory):
+    from stack import Stack
+
+    st = Stack()
+    await st.start(tmp_path_factory.mktemp("stack"), DB_URL)
+    yield st
+    await st.stop()
