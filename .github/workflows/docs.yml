@@ -20,3 +20,5 @@ jobs:
           python-version: "3.12"
       - name: Validate documentation structure
         run: python scripts/validate_docs.py
+      - name: Check spec traceability
+        run: python scripts/check_spec_traceability.py
