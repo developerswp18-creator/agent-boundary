@@ -143,3 +143,69 @@ test("the stream shows disconnected, reconnects with backoff and resumes without
   const seqs = await page.getByTestId("event-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-seq")));
   expect(new Set(seqs).size).toBe(seqs.length);
 });
+
+test("a policy with no tests shows Not tested, never success", async ({ page }) => {
+  await login(page, "author");
+  await page.getByRole("link", { name: "Policies" }).click();
+  await page.getByLabel("Policy key").fill(`ui-notest-${Date.now() % 100000}`);
+  await page.getByRole("button", { name: "Save as new draft version" }).click();
+  await expect(page.getByRole("heading", { name: "Result" })).toBeVisible();
+  await page.getByRole("button", { name: "Select" }).first().click();
+  await page.getByRole("button", { name: "Run saved tests" }).click();
+  await expect(page.getByTestId("tests-status")).toContainText("Not tested");
+  await expect(page.getByTestId("tests-status")).not.toContainText("Passed");
+});
+
+test("the visual composer edits the same document the backend validates (PS-06)", async ({ page }) => {
+  await login(page, "author");
+  await page.getByRole("link", { name: "Policies" }).click();
+  const editor = page.getByLabel("Policy document (JSON, schema 1)");
+  await page.getByRole("button", { name: "Add rule" }).click();
+  const doc1 = JSON.parse(await editor.inputValue()) as { rules: { id: string; effect: string }[] };
+  expect(doc1.rules.map((r) => r.id)).toEqual(["R1"]);
+  await page.getByLabel("Effect").selectOption("allow");
+  await page.getByLabel("Tools (comma separated, * for all)").fill("filesystem__read_file");
+  await page.getByLabel("Path prefixes (comma separated)").fill("/public");
+  const typed = JSON.parse(await editor.inputValue()) as { rules: { effect: string; tools: string[]; when: unknown }[] };
+  expect(typed.rules[0]).toMatchObject({ effect: "allow", tools: ["filesystem__read_file"],
+    when: { all: [{ path_under: { arg: "path", prefixes: ["/public"] } }] } });
+  const key = `ui-composer-${Date.now() % 100000}`;
+  await page.getByLabel("Policy key").fill(key);
+  await page.getByRole("button", { name: "Save as new draft version" }).click();
+  await expect(page.getByRole("heading", { name: "Result" })).toBeVisible();
+  const list = (await (await page.request.get("/v1/policies")).json()) as { id: string; key: string }[];
+  const saved = list.find((v) => v.key === key)!;
+  const stored = (await (await page.request.get(`/v1/policies/${saved.id}`)).json()) as { document: unknown };
+  expect(stored.document).toEqual(JSON.parse(await editor.inputValue()));  // exported JSON equals stored document
+  const check = (await (await page.request.post(`/v1/policies/${saved.id}/validate`, { headers: { "X-CSRF-Token": await page.evaluate(async () => ((await (await fetch("/v1/auth/me")).json()) as { csrf_token: string }).csrf_token) } })).json()) as { blocking: boolean };
+  expect(check.blocking).toBe(false);
+});
+
+test("the composer can be operated with the keyboard alone", async ({ page }) => {
+  await login(page, "author");
+  await page.getByRole("link", { name: "Policies" }).click();
+  await page.getByRole("button", { name: "Add rule" }).focus();
+  await page.keyboard.press("Enter");
+  const firstRule = page.getByRole("button", { name: /^R1: / });
+  await firstRule.focus();
+  await page.keyboard.press("Enter");
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    if ((await page.evaluate(() => document.activeElement?.id)) === "rule-effect") break;
+  }
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("rule-effect");
+  await page.keyboard.press("ArrowDown");
+  const doc = JSON.parse(await page.getByLabel("Policy document (JSON, schema 1)").inputValue()) as { rules: { effect: string }[] };
+  expect(["allow", "require_approval", "deny"]).toContain(doc.rules[0]!.effect);
+});
+
+test("registry shows pinned tools, hashes and offers review only when a change needs it", async ({ page }) => {
+  await login(page, "admin");
+  await page.getByRole("link", { name: "Upstream registry" }).click();
+  await expect(page.getByRole("table", { name: "Tools" })).toContainText("filesystem__read_file");
+  const rows = page.getByRole("table", { name: "Tools" }).locator("tbody tr");
+  expect(await rows.count()).toBeGreaterThanOrEqual(5);
+  await expect(rows.first().getByRole("button", { name: "Review" })).toHaveCount(0); // active and unchanged
+  const api = (await (await page.request.get("/v1/upstreams")).json()) as { tools: { status: string; drifted: boolean }[] };
+  expect(api.tools.every((t) => t.status === "active" && !t.drifted)).toBe(true);
+});
