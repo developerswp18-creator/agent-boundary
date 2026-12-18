@@ -101,7 +101,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
                 await db.dispose()
 
     api = FastAPI(title="Agent Boundary", version="0.1.0", lifespan=lifespan,
-                  docs_url=None, redoc_url=None)
+                  docs_url=None, redoc_url=None, openapi_url=None)
     api.state.db = db
     api.state.settings = settings
     api.state.signer = signer
