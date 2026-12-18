@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [develop, "feat/**", "fix/**", "chore/**", "infra/**", "test/**", "docs/**", "ci/**"]
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ab_owner
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: ab_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ab_owner -d ab_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AB_TEST_DATABASE_URL: postgresql+asyncpg://ab_owner:ci-only-not-a-secret@127.0.0.1:5432/ab_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install workspace
+        run: |
+          uv sync --all-packages --python 3.12
+          uv lock
+          cp uv.lock /tmp/uv.lock.generated
+      - name: Lint
+        run: uv run ruff check .
+      - name: Type check
+        run: uv run mypy packages/verifier/src apps/api/src apps/upstreams/src
+      - name: Tests
+        run: uv run pytest -ra --junitxml=pytest-report.xml 2>&1 | tee pytest.log
+      - name: Verifier installs and runs in a clean environment
+        run: |
+          uv venv /tmp/verifier-venv --python 3.12
+          uv pip install --python /tmp/verifier-venv/bin/python ./packages/verifier
+          /tmp/verifier-venv/bin/ab-verify --help
+          /tmp/verifier-venv/bin/python -c "import importlib.util as u; assert u.find_spec('agent_boundary') is None"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-ci
+          path: |
+            /tmp/uv.lock.generated
+            pytest.log
+            pytest-report.xml
