@@ -41,9 +41,9 @@ function TNodeView({ data }: NodeProps<Node<Data>>) {
 }
 const nodeTypes = { t: TNodeView };
 
-function Tools({ nodeCount }: { nodeCount: number }) {
+function Tools({ version }: { version: number }) {
   const rf = useReactFlow();
-  useEffect(() => { const t = setTimeout(() => { void rf.fitView({ padding: 0.12 }); }, 0); return () => clearTimeout(t); }, [nodeCount, rf]);
+  useEffect(() => { const t = setTimeout(() => { void rf.fitView({ padding: 0.12 }); }, 50); return () => clearTimeout(t); }, [version, rf]);
   return (
     <div className="flow-tools" role="toolbar" aria-label="Graph view controls">
       <button type="button" aria-label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}>＋ Zoom in</button>
@@ -67,6 +67,7 @@ function Topology() {
   const [laid, setLaid] = useState<{ nodes: Node<Data>[]; edges: Edge[]; engine: string } | null>(null);
   const [layoutError, setLayoutError] = useState(false);
   const seq = useRef(0);
+  const [layoutVersion, setLayoutVersion] = useState(0);
 
   const full = q.data;
   const view = useMemo(() => (full ? filterTopology(full, filters) : null), [full, filters]);
@@ -80,6 +81,7 @@ function Topology() {
       .then(({ positions, engine }) => {
         if (my !== seq.current) return; // a newer layout superseded this one
         setLayoutError(false);
+        setLayoutVersion((v) => v + 1);
         setLaid({
           engine,
           nodes: view.nodes.map((n) => ({ id: n.id, type: "t", position: positions.get(n.id) ?? { x: 0, y: 0 }, width: sizes.get(n.id)!.w, height: sizes.get(n.id)!.h, draggable: false, ariaLabel: `${n.kind} ${n.label}, ${nodeSubtitle(n)}`, data: { node: n, w: sizes.get(n.id)!.w, h: sizes.get(n.id)!.h, selected: false } })),
@@ -139,7 +141,7 @@ function Topology() {
                 <Background color="#243040" />
               </ReactFlow>
             )}
-            <Tools nodeCount={view.nodes.length} />
+            <Tools version={layoutVersion} />
           </div>
           <aside className="details" aria-label="Details" aria-live="polite">
             <h2 style={{ marginTop: 0 }}>Details</h2>

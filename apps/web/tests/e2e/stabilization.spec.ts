@@ -193,6 +193,7 @@ for (const [label, n] of [["four rules", 4], ["twenty-five rules", 25]] as const
     expect(await page.locator(".react-flow__viewport").getAttribute("style")).not.toBe(t0);
     await page.getByRole("button", { name: "Zoom out" }).click();
     await page.getByRole("button", { name: "Reset zoom to 100%" }).click();
+    await page.waitForTimeout(400);
     await page.screenshot({ path: shots(`composer-${n}`), fullPage: false });
   });
 }
@@ -230,6 +231,8 @@ test("topology: filters, legend, details and a table that agrees with the graph"
   // details panel
   await page.getByRole("table", { name: "Nodes" }).getByRole("button").first().click();
   await expect(page.getByRole("complementary", { name: "Details" })).toContainText("Kind");
+  const engine = await page.getByText(/Layout engine:/).innerText();
+  console.log(`TOPOLOGY ${engine}`);
   // keyboard: zoom control is reachable and operable
   await page.getByRole("button", { name: "Zoom in" }).focus();
   await page.keyboard.press("Enter");

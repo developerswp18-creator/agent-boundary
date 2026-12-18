@@ -108,3 +108,28 @@ async def test_approvals_carry_review_context(stack):
     assert detail["state"] == "rejected"
     history = await stack.ops["auditor"].ok("GET", "/v1/approvals?state=rejected")
     assert any(x["id"] == a["id"] for x in history)
+
+
+async def test_role_permissions_doc_matches_declarations(stack):
+    """ST-03: docs/operations/role-permissions.md lists exactly the declared routes and roles."""
+    from pathlib import Path
+
+    from agent_boundary.api.deps import route_declarations
+
+    all_roles = {"admin", "approver", "auditor", "policy_author", "policy_publisher",
+                 "task_issuer"}
+    doc = Path(__file__).resolve().parents[4] / "docs/operations/role-permissions.md"
+    documented: dict[str, set[str]] = {}
+    for line in doc.read_text().splitlines():
+        m = re.match(r"\| `([A-Z]+ [^`]+)` \| (.+) \|$", line)
+        if m:
+            cell = m.group(2).strip()
+            documented[m.group(1)] = (all_roles if cell == "all six roles" else
+                                      {"*"} if cell == "any signed-in operator" else
+                                      set(cell.split(",")))
+    declared: dict[str, set[str]] = {}
+    for key, decl in route_declarations(stack.root.api).items():
+        if decl in ("public", "MISSING") or key.split()[0] in ("HEAD", "OPTIONS"):
+            continue
+        declared[key] = {"*"} if decl == "any_operator" else set(decl.split(","))
+    assert documented == declared

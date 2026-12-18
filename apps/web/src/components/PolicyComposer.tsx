@@ -46,7 +46,7 @@ function Toolbar() {
     <div className="flow-tools" role="toolbar" aria-label="Graph view controls">
       <button type="button" aria-label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}>＋ Zoom in</button>
       <button type="button" aria-label="Zoom out" onClick={() => void rf.zoomOut({ duration: 150 })}>－ Zoom out</button>
-      <button type="button" aria-label="Fit graph to view" onClick={() => void rf.fitView({ padding: 0.15, duration: 150 })}>Fit</button>
+      <button type="button" aria-label="Fit graph to view" onClick={() => void rf.fitView({ padding: 0.15, minZoom: 0.05, duration: 150 })}>Fit</button>
       <button type="button" aria-label="Reset zoom to 100%" onClick={() => void rf.setViewport({ x: 20, y: 20, zoom: 1 }, { duration: 150 })}>100%</button>
     </div>
   );
@@ -91,7 +91,7 @@ function Inner({ text, onChange }: { text: string; onChange: (next: string) => v
 
   const count = layout?.nodes.length ?? 0;
   useEffect(() => {
-    const t = setTimeout(() => { void rf.fitView({ padding: 0.15 }); }, 0);
+    const t = setTimeout(() => { void rf.fitView({ padding: 0.15, minZoom: 0.5, maxZoom: 1 }); }, 50);
     return () => clearTimeout(t);
   }, [count, rf]);
 
@@ -105,7 +105,7 @@ function Inner({ text, onChange }: { text: string; onChange: (next: string) => v
     <section aria-label="Visual policy composer">
       <div className="flow composer-flow" role="group" aria-label={`Graph of a policy with ${doc.rules.length} rules, in evaluation order. The rule list below is the keyboard and screen reader alternative.`}>
         {graph && (
-          <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15 }} minZoom={0.1} maxZoom={2}
+          <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15, minZoom: 0.5, maxZoom: 1 }} minZoom={0.1} maxZoom={2}
             nodesDraggable={false} nodesConnectable={false} elementsSelectable
             onNodeClick={(_, n) => { const m = /^rule:(\d+):/.exec(n.id); if (m) setSelected(Number(m[1])); }}
             onSelectionChange={({ nodes }) => { const m = nodes[0] ? /^rule:(\d+):/.exec(nodes[0].id) : null; if (m) setSelected(Number(m[1])); }}

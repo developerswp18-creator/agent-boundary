@@ -78,8 +78,8 @@ export function relationshipRows(t: Topo): Row[] {
 
 /** Node box for layout, from its text. Deterministic; no DOM. */
 export function nodeSize(n: TNode): { w: number; h: number } {
-  const len = Math.max(n.label.length, (n.short_id ?? "").length + 8);
-  return { w: Math.min(260, Math.max(130, len * 7 + 28)), h: 48 };
+  const len = Math.max(n.label.length, nodeSubtitle(n).length);
+  return { w: Math.min(280, Math.max(130, len * 7 + 30)), h: 56 };
 }
 
 export function nodeSubtitle(n: TNode): string {
