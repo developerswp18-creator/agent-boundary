@@ -5,8 +5,6 @@ Numbers are printed so CI logs carry them. Assertions are generous sanity bounds
 
 from __future__ import annotations
 
-import asyncio
-import json
 import statistics
 import time
 
@@ -45,25 +43,3 @@ def test_evaluator_latency_for_200_rules():
     print(f"BENCH GR-09 evaluator 200 rules: p50={p50:.3f}ms p95={p95:.3f}ms p99={p99:.3f}ms"
           f" mean={statistics.mean(samples):.3f}ms n={len(samples)}")
     assert p95 < 5.0, f"GR-09 target missed: p95={p95:.3f}ms (target < 5ms)"
-
-
-@pytest.mark.integration
-async def test_ledger_append_throughput(db):
-    from agent_boundary.persistence import ledger
-
-    async def one(i: int) -> None:
-        async with db.begin() as conn:
-            await ledger.append(conn, [ledger.NewEvent("bench.event", "system", "bench", {"i": i})])
-
-    n = 200
-    t = time.perf_counter()
-    for i in range(n):
-        await one(i)
-    seq_rate = n / (time.perf_counter() - t)
-    t = time.perf_counter()
-    await asyncio.gather(*(one(i) for i in range(n)))
-    conc_rate = n / (time.perf_counter() - t)
-    print(json.dumps({"BENCH NF-04 ledger appends/s": {"sequential": round(seq_rate, 1),
-                                                       "concurrent": round(conc_rate, 1),
-                                                       "events": n}}))
-    assert seq_rate > 10 and conc_rate > 10

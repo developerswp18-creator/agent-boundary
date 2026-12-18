@@ -10,7 +10,9 @@ export AB_FIXTURES_ADMIN_URL="postgresql://ab_owner:${POSTGRES_PASSWORD}@postgre
 export AB_FIXTURES_DATABASE_URL="postgresql://ab_upstream:${AB_UPSTREAM_DB_PASSWORD}@postgres:5432/ab"
 export AB_UPSTREAM_LOG=/data/upstream.log
 
-alembic -c /app/apps/api/alembic.ini upgrade head
+cd /app/apps/api
+alembic -c alembic.ini upgrade head
+cd /app
 ab-admin init-db
 python -m ab_upstreams.fixtures
 [ -f "$AB_SIGNING_KEY_FILE" ] || ab-admin gen-key "$AB_SIGNING_KEY_FILE"
