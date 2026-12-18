@@ -5,6 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Empty, ErrorBox, Loading } from "@/components/ui";
 import { formatTime } from "@/lib/format";
+import { can } from "@/lib/access";
+import { describeError } from "@/lib/errors";
+import { useSession } from "../layout";
 
 type Status = {
   ledger_id: string; length: number; head_hash: string; pending_unsigned_events: number;
@@ -13,6 +16,8 @@ type Status = {
 };
 
 export default function Evidence() {
+  const me = useSession();
+  const canExport = can(me, ["POST", "/v1/evidence/exports"]);
   const st = useQuery({ queryKey: ["evidence"], queryFn: () => api<Status>("/v1/evidence/status"), refetchInterval: 4000 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -29,7 +34,7 @@ export default function Evidence() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "export failed");
+      setErr(`${describeError(e).title}. ${describeError(e).detail}`);
     } finally {
       setBusy(false);
     }
@@ -46,18 +51,18 @@ export default function Evidence() {
         <p style={{ margin: "0.4rem 0 0" }}>{s.limits}</p>
       </div>
       <h2>Ledger</h2>
-      <table aria-label="Ledger status"><tbody>
+      <div className="table-wrap"><table aria-label="Ledger status"><tbody>
         <tr><th>Length</th><td className="mono">{s.length}</td></tr>
         <tr><th>Head hash</th><td className="mono">{s.head_hash}</td></tr>
         <tr><th>Last checkpoint</th><td className="mono">{s.last_checkpoint ? `seq ${s.last_checkpoint.seq_through} by key ${s.last_checkpoint.key_id}, ${formatTime(s.last_checkpoint.created_at)}` : "none yet"}</td></tr>
         <tr><th>Events after last checkpoint (chained, unsigned)</th><td className="mono">{s.pending_unsigned_events}</td></tr>
         <tr><th>Signing public key (hex)</th><td className="mono">{s.public_key}</td></tr>
-      </tbody></table>
+      </tbody></table></div>
       {s.length === 0 && <Empty>The ledger is empty.</Empty>}
       <h2>Export</h2>
       {s.length > 0 && (
         <>
-          <button className="primary" onClick={() => void exportBundle()} disabled={busy}>{busy ? "Exporting…" : "Export full ledger bundle"}</button>
+          {canExport ? <button className="primary" onClick={() => void exportBundle()} disabled={busy}>{busy ? "Exporting…" : "Export full ledger bundle"}</button> : <p className="muted" data-testid="export-denied">Exporting evidence needs the auditor or admin role. You can still read the ledger status above.</p>}
           {err && <p className="err" role="alert">{err}</p>}
           <p className="muted">Verify offline with the standalone tool, using a public key you obtained out of band (not from the bundle):</p>
           <pre>ab-verify evidence-bundle.zip --trusted-key {s.public_key}</pre>

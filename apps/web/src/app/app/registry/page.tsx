@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Badge, Empty, ErrorBox, Json, Loading, stateTone } from "@/components/ui";
+import { can } from "@/lib/access";
+import { describeError } from "@/lib/errors";
 import { useSession } from "../layout";
 
 type Tool = {
@@ -20,7 +22,7 @@ export default function RegistryPage() {
   const [open, setOpen] = useState<Tool | null>(null);
   const [description, setDescription] = useState("");
   const [ack, setAck] = useState(false);
-  const isAdmin = me.roles.includes("admin");
+  const isAdmin = can(me, ["POST", "/v1/upstreams"]);
   const pin = useMutation({
     mutationFn: (t: Tool) => api(`/v1/upstreams/tools/${t.tool}/pin`, { json: { description, schema_hash: t.observed_hash, acknowledge_change: ack } }),
     onSuccess: () => { setOpen(null); setAck(false); void qc.invalidateQueries({ queryKey: ["registry"] }); },
@@ -67,7 +69,7 @@ export default function RegistryPage() {
             <button className="primary" disabled={!description.trim() || (needsAck(open) && !ack) || pin.isPending} onClick={() => pin.mutate(open)}>Pin reviewed schema {open.observed_hash.slice(0, 12)}</button>
             <button onClick={() => setOpen(null)}>Close</button>
           </div>
-          {pin.error && <p className="err" role="alert">{pin.error instanceof Error ? pin.error.message : "failed"}</p>}
+          {pin.error && <p className="err" role="alert">{describeError(pin.error).title}. {describeError(pin.error).detail}</p>}
         </section>
       )}
     </>

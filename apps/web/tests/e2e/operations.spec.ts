@@ -73,7 +73,7 @@ test("an approver reviews exact arguments and approves; the backend records it (
   const id = pending[0]!.id;
   await page.getByRole("link", { name: "Approvals" }).click();
   await page.getByTestId("approval-row").first().getByRole("button", { name: "Review" }).click();
-  await expect(page.getByText("Exact normalized arguments the agent asked to run:")).toBeVisible();
+  await expect(page.getByText(/Exact normalized arguments the agent asked to run/)).toBeVisible();
   await expect(page.locator("pre").first()).toContainText("path");
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Approve this exact call" }).click();

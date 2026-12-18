@@ -72,6 +72,13 @@ def main() -> None:
     if root:
         build_file_tree(Path(root))
     admin = os.environ.get("AB_FIXTURES_ADMIN_URL")
+    if not admin and os.environ.get("AB_DB_HOST") and os.environ.get("POSTGRES_PASSWORD"):
+        from psycopg.conninfo import make_conninfo
+
+        admin = make_conninfo(
+            host=os.environ["AB_DB_HOST"], dbname=os.environ.get("AB_DB_NAME", "ab"),
+            user=os.environ.get("AB_OWNER_DB_USER", "ab_owner"),
+            password=os.environ["POSTGRES_PASSWORD"])
     pw = os.environ.get("AB_UPSTREAM_DB_PASSWORD")
     if admin and pw:
         apply_database_fixtures(admin, pw)

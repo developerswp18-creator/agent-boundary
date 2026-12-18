@@ -70,7 +70,8 @@ async def logout(request: Request, response: Response,
 async def me(request: Request, op: Operator = Depends(authz(any_operator=True))
              ) -> dict[str, Any]:
     return {"id": op.id, "username": op.username, "roles": sorted(op.roles),
-            "csrf_token": security.csrf_token(request.app.state.csrf_secret, op.session_digest)}
+            "csrf_token": security.csrf_token(request.app.state.csrf_secret, op.session_digest),
+            "access": deps.access_map(request.app, op.roles)}
 
 
 # ---- agents -------------------------------------------------------------------------------
@@ -405,30 +406,65 @@ async def events_stream(request: Request, after: int = Query(default=0, ge=0),
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
+RANGES = {"15m": 15, "1h": 60, "6h": 360, "24h": 1440, "7d": 10080}
+
+
 @router.get("/v1/metrics/summary")
-async def metrics_summary(request: Request, window_minutes: int = Query(default=15, ge=1, le=1440),
+async def metrics_summary(request: Request, range: str | None = Query(default=None),
+                          window_minutes: int | None = Query(default=None, ge=1, le=10080),
                           op: Operator = Depends(authz(*ALL))) -> dict[str, Any]:
+    """Operational summary over a supported time range, from persisted records.
+
+    ``range`` is one of 15m, 1h, 6h, 24h, 7d. ``window_minutes`` is kept for older clients.
+    Historical figures cover the range; ``current`` figures describe now, whatever the range.
+    """
+    if range is not None and range not in RANGES:
+        raise HTTPException(422, {"code": "invalid_range", "detail":
+                                  f"range must be one of {', '.join(RANGES)}"})
+    key = range or ("custom" if window_minutes else "15m")
+    minutes = RANGES[range] if range else (window_minutes or 15)
     async with request.app.state.db.begin() as conn:
-        outcomes = (await conn.execute(
-            text("SELECT state, count(*) FROM tool_calls WHERE created_at > now() -"
-                 " make_interval(mins => :m) GROUP BY state"), {"m": window_minutes})).all()
-        lat = (await conn.execute(
-            text("SELECT count(duration_us), percentile_cont(0.5) WITHIN GROUP (ORDER BY"
-                 " duration_us), percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_us),"
-                 " percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_us) FROM tool_calls"
-                 " WHERE duration_us IS NOT NULL AND created_at > now() - make_interval(mins =>"
-                 " :m)"), {"m": window_minutes})).one()
+        t0, t1 = (await conn.execute(text(
+            "SELECT now() - make_interval(mins => :m), now()"), {"m": minutes})).one()
+        w = {"a": t0, "b": t1}
+        outcomes = (await conn.execute(text(
+            "SELECT state, count(*) FROM tool_calls WHERE created_at >= :a AND created_at <= :b"
+            " GROUP BY state"), w)).all()
+        lat = (await conn.execute(text(
+            "SELECT count(duration_us), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_us),"
+            " percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_us), percentile_cont(0.99)"
+            " WITHIN GROUP (ORDER BY duration_us) FROM tool_calls WHERE duration_us IS NOT NULL"
+            " AND created_at >= :a AND created_at <= :b"), w)).one()
+        last_call = (await conn.execute(text("SELECT max(created_at) FROM tool_calls"))
+                     ).scalar_one()
         active = (await conn.execute(text("SELECT count(*) FROM tasks WHERE state = 'active'"
-                                          ))).scalar_one()
+                                          " AND expires_at > now()"))).scalar_one()
         pending = (await conn.execute(text("SELECT count(*) FROM approvals WHERE state ="
-                                           " 'pending'"))).scalar_one()
+                                           " 'pending' AND expires_at > now()"))).scalar_one()
         head = (await conn.execute(text("SELECT last_seq FROM ledger_state"))).scalar_one()
+
     def us(v: Any) -> float | None:
         return None if v is None else float(v)
-    return {"window_minutes": window_minutes, "calls_by_state": {r[0]: r[1] for r in outcomes},
-            "latency_us": {"samples": lat[0], "p50": us(lat[1]), "p95": us(lat[2]),
-                           "p99": us(lat[3])},
-            "active_tasks": active, "pending_approvals": pending, "ledger_head": head}
+
+    by_state = {r[0]: r[1] for r in outcomes}
+    samples = sorted(request.app.state.gateway.overhead_samples)
+    overhead = {"scope": "this API process since it started (not persisted)",
+                "samples": len(samples),
+                "p50_us": samples[len(samples) // 2] * 1e6 if samples else None,
+                "p95_us": samples[max(0, int(len(samples) * 0.95) - 1)] * 1e6 if samples else None}
+    iso = lambda d: d.isoformat().replace("+00:00", "Z")  # noqa: E731
+    return {
+        "range": {"key": key, "minutes": minutes, "from": iso(t0), "to": iso(t1), "tz": "UTC"},
+        "window_minutes": minutes, "calls_by_state": by_state,
+        "calls_total": sum(by_state.values()),
+        "latency_us": {
+            "samples": lat[0], "p50": us(lat[1]), "p95": us(lat[2]), "p99": us(lat[3]),
+            "basis": "persisted call duration: dispatch to completion, includes upstream time"},
+        "gateway_overhead": overhead,
+        "last_call_at": None if last_call is None else iso(last_call),
+        "current": {"active_tasks": active, "pending_approvals": pending, "ledger_head": head},
+        "active_tasks": active, "pending_approvals": pending, "ledger_head": head,
+    }
 
 
 @router.get("/v1/health/live", dependencies=[Depends(public())])
@@ -541,28 +577,65 @@ async def prometheus(request: Request, authorization: str | None = Header(defaul
 _ = json  # json is used by dependents importing from this module
 
 
+OUTCOME_CLASS = {"delivered": "delivered", "denied": "denied", "held": "held",
+                 "withheld": "withheld", "failed": "failed", "timed_out": "failed",
+                 "cancelled": "failed"}
+
+
 @router.get("/v1/topology")
 async def topology(request: Request, op: Operator = Depends(authz(*ALL))) -> dict[str, Any]:
-    """Nodes and edges built only from registered records and observed calls."""
+    """Agents, tasks, registered upstreams and tools, and recorded calls. Nothing is inferred.
+
+    Calls to names that are not in the registry appear as ``requested_tool`` nodes so a denied
+    request for an unavailable tool is never drawn as a registered, executable tool.
+    Edges between tasks and tools are history; ``active`` marks tasks that hold authority now.
+    """
+    limit = 50
     async with request.app.state.db.begin() as conn:
         ups = (await conn.execute(text("SELECT name FROM upstreams ORDER BY name"))).all()
         tools = (await conn.execute(text(
-            "SELECT qualified_name, status, (SELECT name FROM upstreams u WHERE u.id ="
-            " upstream_id) FROM tool_registry ORDER BY 1"))).all()
+            "SELECT r.qualified_name, r.status, u.name FROM tool_registry r JOIN upstreams u ON"
+            " u.id = r.upstream_id ORDER BY 1"))).all()
         tasks_ = (await conn.execute(text(
-            "SELECT t.id::text, a.name, t.state FROM tasks t JOIN agents a ON a.id = t.agent_id"
-            " ORDER BY t.created_at DESC LIMIT 50"))).all()
+            "SELECT t.id::text, a.name, t.state, (t.state = 'active' AND t.expires_at > now()),"
+            " t.created_at::text, t.expires_at::text, t.budget, t.calls_used FROM tasks t JOIN"
+            " agents a ON a.id = t.agent_id ORDER BY t.created_at DESC LIMIT :l"),
+            {"l": limit})).all()
+        total_tasks = (await conn.execute(text("SELECT count(*) FROM tasks"))).scalar_one()
         edges = (await conn.execute(text(
-            "SELECT task_id::text, tool, state, count(*) FROM tool_calls GROUP BY 1, 2, 3"))).all()
-    nodes = [{"id": f"upstream:{u[0]}", "kind": "upstream", "label": u[0]} for u in ups]
-    nodes += [{"id": f"tool:{t[0]}", "kind": "tool", "label": t[0], "status": t[1]} for t in tools]
-    nodes += [{"id": f"task:{t[0]}", "kind": "task", "label": t[1], "state": t[2]} for t in tasks_]
-    links = [{"source": f"upstream:{t[2]}", "target": f"tool:{t[0]}", "kind": "exposes"}
-             for t in tools]
-    links += [{"source": f"task:{e[0]}", "target": f"tool:{e[1]}", "kind": "calls",
-               "outcome": e[2], "count": e[3]} for e in edges
-              if any(t[0] == e[0] for t in tasks_)]
-    return {"nodes": nodes, "edges": links}
+            "SELECT c.task_id::text, c.tool, c.state, count(*) FROM tool_calls c WHERE c.task_id"
+            " = ANY(CAST(:ids AS uuid[])) GROUP BY 1, 2, 3"), {"ids": [t[0] for t in tasks_]})
+                 ).all()
+    registered = {t[0] for t in tools}
+    nodes: list[dict[str, Any]] = [
+        {"id": f"upstream:{u[0]}", "kind": "upstream", "label": u[0], "registered": True}
+        for u in ups]
+    nodes += [{"id": f"tool:{t[0]}", "kind": "tool", "label": t[0], "status": t[1],
+               "upstream": t[2], "registered": True} for t in tools]
+    agents = sorted({t[1] for t in tasks_})
+    nodes += [{"id": f"agent:{a}", "kind": "agent", "label": a} for a in agents]
+    nodes += [{"id": f"task:{t[0]}", "kind": "task", "label": t[1], "task_id": t[0],
+               "short_id": t[0][:8], "state": t[2], "active": bool(t[3]), "created_at": t[4],
+               "expires_at": t[5], "budget": t[6], "calls_used": t[7], "agent": t[1]}
+              for t in tasks_]
+    requested = sorted({e[1] for e in edges if e[1] not in registered})
+    nodes += [{"id": f"requested:{n}", "kind": "requested_tool", "label": n, "registered": False}
+              for n in requested]
+    links: list[dict[str, Any]] = [
+        {"source": f"upstream:{t[2]}", "target": f"tool:{t[0]}", "kind": "exposes"} for t in tools]
+    links += [{"source": f"agent:{t[1]}", "target": f"task:{t[0]}", "kind": "issued"}
+              for t in tasks_]
+    agg: dict[tuple[str, str], dict[str, int]] = {}
+    for task_id, tool, state, n in edges:
+        agg.setdefault((task_id, tool), {}).setdefault(OUTCOME_CLASS.get(state, "in_progress"), 0)
+        agg[(task_id, tool)][OUTCOME_CLASS.get(state, "in_progress")] += n
+    for (task_id, tool), outcomes in sorted(agg.items()):
+        target = f"tool:{tool}" if tool in registered else f"requested:{tool}"
+        links.append({"source": f"task:{task_id}", "target": target, "kind": "calls",
+                      "outcomes": outcomes, "count": sum(outcomes.values())})
+    return {"nodes": nodes, "edges": links,
+            "task_limit": limit, "tasks_shown": len(tasks_), "tasks_total": total_tasks,
+            "truncated": total_tasks > len(tasks_)}
 
 
 @router.post("/v1/calls/{call_id}/re-evaluate")

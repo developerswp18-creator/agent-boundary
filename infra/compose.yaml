@@ -29,10 +29,18 @@ services:
       AB_APP_DB_PASSWORD: ${AB_APP_DB_PASSWORD:?}
       AB_UPSTREAM_DB_PASSWORD: ${AB_UPSTREAM_DB_PASSWORD:?}
       AB_METRICS_TOKEN: ${AB_METRICS_TOKEN:?}
+      # Non-secret runtime configuration is declared here, not exported by the entrypoint, so a
+      # later `docker compose exec` process (ab-admin) sees exactly the same configuration.
+      AB_DB_HOST: postgres
+      AB_DB_NAME: ab
+      AB_DB_USER: ab_app
+      AB_SIGNING_KEY_FILE: /data/signing.key
+      AB_FIXTURES_ROOT: /data/fixtures
+      AB_UPSTREAM_LOG: /data/upstream.log
       AB_SECURE_COOKIES: "false"
       AB_ALLOWED_HOSTS: '["localhost:*","127.0.0.1:*","api:*"]'
       AB_ALLOWED_ORIGINS: '["http://localhost:*","http://127.0.0.1:*","http://api:*"]'
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${AB_API_PORT:-8000}:8000"]
     networks: [internal, agent]
     volumes: [apidata:/data]
     healthcheck:

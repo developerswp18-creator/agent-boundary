@@ -44,6 +44,7 @@ testpaths = ["apps/api/tests", "apps/upstreams/tests", "packages/verifier/tests"
 addopts = "-s"
 markers = [
   "integration: needs PostgreSQL (AB_TEST_DATABASE_URL)",
+  "compose: needs Docker Compose; runs an isolated disposable project",
 ]
 
 [tool.mypy]

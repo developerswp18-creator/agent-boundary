@@ -1,0 +1,34 @@
+name: compose-integration
+
+# Runs the documented credential-rotation workflow against a real, disposable Docker Compose
+# project (unique name, random port, generated secrets). Does not touch any other stack.
+on:
+  push:
+    branches: [develop, "fix/**", "infra/**"]
+    paths: ["infra/**", "apps/api/**", "tests/compose/**", "pyproject.toml", "uv.lock", ".github/workflows/compose-integration.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-packages --locked --python 3.12
+      - name: Compose integration tests
+        run: uv run pytest tests/compose -m compose -ra -p no:cacheprovider 2>&1 | tee compose-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-integration
+          path: |
+            compose-test.log
+            .cache/ab-it-*.log

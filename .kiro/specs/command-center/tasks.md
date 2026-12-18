@@ -11,9 +11,9 @@ Nothing started. Check only after implementation and passing CI. Depends on M4, 
 - [x] T-CC-07 Live timeline view. Verify: CC-02, CC-03, E2E-05. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-CC-08 Task list and task page. Verify: Playwright. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-CC-09 Call detail with decision explanation and evidence link. Verify: CC-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
-- [ ] T-CC-10 Topology view (React Flow, ELK worker) with list alternative. Verify: Playwright, keyboard test.
+- [x] T-CC-10 Topology view (React Flow, ELK worker) with list alternative. Verify: Playwright, keyboard test. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50366264269)
 - [x] T-CC-11 Health and alerts views. Verify: CC-07, CC-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [ ] T-CC-12 Charts with accessible table alternatives. Verify: CC-06 equality check.
-- [ ] T-CC-13 Accessibility pass. Verify: CC-08 axe and keyboard scripts.
+- [x] T-CC-13 Accessibility pass. Verify: CC-08 axe and keyboard scripts. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50366264269)
 - [ ] T-CC-14 Append-to-render latency measurement. Verify: NF-02 reported with method.
-- [ ] T-CC-15 Docs: UI states and data sources table. Verify: docs validation.
+- [x] T-CC-15 Docs: UI states and data sources table. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50367984743)

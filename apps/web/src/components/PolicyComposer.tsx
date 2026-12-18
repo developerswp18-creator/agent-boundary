@@ -1,56 +1,99 @@
 "use client";
 
 import "@xyflow/react/dist/style.css";
-import { Background, Controls, ReactFlow, type Edge, type Node } from "@xyflow/react";
-import ELK from "elkjs/lib/elk.bundled.js";
+import { Background, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import { useEffect, useMemo, useState } from "react";
+import { effectLabel, layoutRules, type NodeBox } from "@/lib/composerLayout";
 import {
-  addRule, conditionOf, documentToGraph, parseDoc, removeRule, simpleOf, updateRule,
+  addRule, conditionOf, parseDoc, removeRule, simpleOf, updateRule,
   type Effect, type PolicyDoc, type Rule,
 } from "@/lib/policyGraph";
 
 const EFFECT_COLOR: Record<Effect, string> = { allow: "#5ef2ff", deny: "#ff5d7a", require_approval: "#ffc15e" };
+const EFFECT_MARK: Record<Effect, string> = { allow: "✓", deny: "✕", require_approval: "?" };
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+
+type NodeData = { box: NodeBox; selected: boolean; [k: string]: unknown };
+
+/** One node. Effect is shown by text and a mark as well as by color. */
+function BoxNode({ data }: NodeProps<Node<NodeData>>) {
+  const { box, selected } = data;
+  const color = box.kind === "policy" ? "#93a2b5" : EFFECT_COLOR[box.effect ?? "deny"] ?? "#93a2b5";
+  return (
+    <div
+      className="cnode"
+      data-testid={box.kind === "rule" ? `rule-node-${box.index}` : "policy-node"}
+      data-selected={selected ? "true" : undefined}
+      style={{ width: box.w, height: box.h, borderColor: color, boxShadow: selected ? `0 0 0 3px #fff, 0 0 0 5px ${color}` : "none" }}
+      title={box.lines.join("\n")}
+    >
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      {box.lines.map((ln, n) => (
+        <div key={n} className={n === 0 ? "cnode-h" : "cnode-l"}>
+          {n === 0 && box.kind === "rule" && box.effect && <span aria-hidden="true" style={{ color }}>{EFFECT_MARK[box.effect]} </span>}
+          {ln}
+        </div>
+      ))}
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+    </div>
+  );
+}
+const nodeTypes = { box: BoxNode };
+
+function Toolbar() {
+  const rf = useReactFlow();
+  return (
+    <div className="flow-tools" role="toolbar" aria-label="Graph view controls">
+      <button type="button" aria-label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}>＋ Zoom in</button>
+      <button type="button" aria-label="Zoom out" onClick={() => void rf.zoomOut({ duration: 150 })}>－ Zoom out</button>
+      <button type="button" aria-label="Fit graph to view" onClick={() => void rf.fitView({ padding: 0.15, minZoom: 0.05, duration: 150 })}>Fit</button>
+      <button type="button" aria-label="Reset zoom to 100%" onClick={() => void rf.setViewport({ x: 20, y: 20, zoom: 1 }, { duration: 150 })}>100%</button>
+    </div>
+  );
+}
 
 /**
  * Graph view plus accessible form editing of the same document (PS-06). The JSON text is the
- * single source of truth: every edit rewrites it, and the graph is derived from it.
+ * single source of truth: every edit rewrites it, and the graph is derived from it. Layout is
+ * deterministic and measured (see lib/composerLayout.ts); the rule list is the non-graph
+ * alternative and drives selection for keyboard and screen reader users.
  */
 export function PolicyComposer({ text, onChange }: { text: string; onChange: (next: string) => void }) {
+  return (
+    <ReactFlowProvider>
+      <Inner text={text} onChange={onChange} />
+    </ReactFlowProvider>
+  );
+}
+
+function Inner({ text, onChange }: { text: string; onChange: (next: string) => void }) {
   const parsed = useMemo(() => parseDoc(text), [text]);
   const [selected, setSelected] = useState(0);
-  const [laid, setLaid] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
   const doc = "doc" in parsed ? parsed.doc : null;
+  const layout = useMemo(() => (doc ? layoutRules(doc) : null), [doc]);
+  const rf = useReactFlow();
 
+  const graph = useMemo(() => {
+    if (!layout) return null;
+    const nodes: Node<NodeData>[] = layout.nodes.map((b) => ({
+      id: b.id, type: "box", position: { x: b.x, y: b.y }, width: b.w, height: b.h, draggable: false,
+      data: { box: b, selected: b.kind === "rule" && b.index === selected },
+      ariaLabel: b.kind === "rule" ? `Rule ${b.index + 1} of ${layout.nodes.length - 1}: ${b.title}, ${b.effect ? effectLabel(b.effect) : ""}` : b.lines[0],
+    }));
+    const edges: Edge[] = layout.edges.map((e) => ({
+      id: e.id, source: e.source, target: e.target, label: e.label, type: "smoothstep",
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#93a2b5", width: 18, height: 18 },
+      style: { stroke: "#93a2b5", strokeWidth: 2 },
+      labelStyle: { fill: "#e8eef6", fontSize: 11 }, labelBgStyle: { fill: "#0c1118" }, labelBgPadding: [4, 2] as [number, number],
+    }));
+    return { nodes, edges };
+  }, [layout, selected]);
+
+  const count = layout?.nodes.length ?? 0;
   useEffect(() => {
-    if (!doc) return;
-    let cancelled = false;
-    const g = documentToGraph(doc);
-    void new ELK()
-      .layout({
-        id: "root",
-        layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.spacing.nodeNode": "18" },
-        children: g.nodes.map((n) => ({ id: n.id, width: n.kind === "policy" ? 150 : 230, height: 46 })),
-        edges: g.edges.map((e, i) => ({ id: `e${i}`, sources: [e.source], targets: [e.target] })),
-      })
-      .then((res) => {
-        if (cancelled) return;
-        const pos = new Map((res.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]));
-        setLaid({
-          nodes: g.nodes.map((n, i) => ({
-            id: n.id, position: pos.get(n.id) ?? { x: 0, y: 0 },
-            data: { label: n.kind === "policy" ? `Policy: ${String(n.meta["name"] ?? "")}` : `${n.rule.id}: ${n.rule.effect} ${n.rule.tools.join(", ")}` },
-            style: {
-              background: "#0c1118", color: "#e8eef6", fontSize: 12, borderRadius: 8, width: n.kind === "policy" ? 150 : 230,
-              border: `2px solid ${n.kind === "policy" ? "#93a2b5" : EFFECT_COLOR[n.rule.effect] ?? "#243040"}`,
-              outline: n.kind === "rule" && i - 1 === selected ? "2px solid #fff" : "none",
-            },
-          })),
-          edges: g.edges.map((e, i) => ({ id: `e${i}`, source: e.source, target: e.target, style: { stroke: "#243040" } })),
-        });
-      });
-    return () => { cancelled = true; };
-  }, [doc, selected]);
+    const t = setTimeout(() => { void rf.fitView({ padding: 0.15, minZoom: 0.5, maxZoom: 1 }); }, 50);
+    return () => clearTimeout(t);
+  }, [count, rf]);
 
   if (!doc) return <p className="err" role="alert">The composer needs valid JSON: {"error" in parsed ? parsed.error : ""}</p>;
   const emit = (d: PolicyDoc) => onChange(JSON.stringify(d, null, 2));
@@ -60,10 +103,17 @@ export function PolicyComposer({ text, onChange }: { text: string; onChange: (ne
 
   return (
     <section aria-label="Visual policy composer">
-      <div className="flow" style={{ height: "18rem" }} role="img" aria-label={`Graph of a policy with ${doc.rules.length} rules. The rule list below is the keyboard and screen reader alternative.`}>
-        {laid && <ReactFlow nodes={laid.nodes} edges={laid.edges} fitView nodesDraggable={false}
-          onNodeClick={(_, n) => { const m = /^rule:(\d+):/.exec(n.id); if (m) setSelected(Number(m[1])); }}
-          proOptions={{ hideAttribution: true }}><Background color="#243040" /><Controls showInteractive={false} /></ReactFlow>}
+      <div className="flow composer-flow" role="group" aria-label={`Graph of a policy with ${doc.rules.length} rules, in evaluation order. The rule list below is the keyboard and screen reader alternative.`}>
+        {graph && (
+          <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15, minZoom: 0.5, maxZoom: 1 }} minZoom={0.1} maxZoom={2}
+            nodesDraggable={false} nodesConnectable={false} elementsSelectable
+            onNodeClick={(_, n) => { const m = /^rule:(\d+):/.exec(n.id); if (m) setSelected(Number(m[1])); }}
+            onSelectionChange={({ nodes }) => { const m = nodes[0] ? /^rule:(\d+):/.exec(nodes[0].id) : null; if (m) setSelected(Number(m[1])); }}
+            proOptions={{ hideAttribution: true }}>
+            <Background color="#243040" />
+          </ReactFlow>
+        )}
+        <Toolbar />
       </div>
       <div className="row" style={{ margin: "0.6rem 0" }}>
         <button onClick={() => { emit(addRule(doc)); setSelected(doc.rules.length); }}>Add rule</button>
@@ -100,7 +150,10 @@ export function PolicyComposer({ text, onChange }: { text: string; onChange: (ne
               <input id="rule-labels" value={simple.labels.join(", ")} onChange={(e) => emit(updateRule(doc, idx, { when: conditionOf({ ...simple, labels: split(e.target.value) }) }))} />
             </>
           ) : (
-            <p className="muted">This rule uses conditions the form does not model. They are preserved exactly; edit them in the JSON editor.</p>
+            <>
+              <p className="muted">This rule uses conditions the form does not model. They are preserved exactly; edit them in the JSON editor.</p>
+              <pre aria-label={`Conditions of rule ${rule.id}`}>{JSON.stringify(rule.when, null, 2)}</pre>
+            </>
           )}
         </div>
       )}

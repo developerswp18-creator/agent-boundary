@@ -1,0 +1,170 @@
+"""Real Docker Compose test of the documented credential-rotation workflow (ST-01).
+
+Runs in an isolated, disposable Compose project (unique name, random port, generated secrets,
+its own volumes). It never touches another project's containers or volumes: teardown runs
+`down -v` for this project name only. SKIPPED when Docker is unavailable.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import secrets
+import shutil
+import socket
+import stat
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+
+pytestmark = pytest.mark.compose
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE_FILE = ROOT / "infra" / "compose.yaml"
+
+
+def _docker_ok() -> bool:
+    if not shutil.which("docker"):
+        return False
+    try:
+        return subprocess.run(["docker", "compose", "version"], capture_output=True,
+                              timeout=30).returncode == 0 and subprocess.run(
+            ["docker", "info"], capture_output=True, timeout=30).returncode == 0
+    except Exception:
+        return False
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Project:
+    def __init__(self, tmp: Path) -> None:
+        self.name = f"ab-it-{uuid.uuid4().hex[:8]}"
+        self.port = _free_port()
+        # Reserved characters on purpose: the password must survive URL building.
+        self.app_pw = "p@ss/w:rd#1?" + secrets.token_hex(6)
+        self.secrets = [self.app_pw]
+        self.env = tmp / "env"
+        lines = {"POSTGRES_PASSWORD": secrets.token_hex(12), "AB_APP_DB_PASSWORD": self.app_pw,
+                 "AB_UPSTREAM_DB_PASSWORD": secrets.token_hex(12),
+                 "AB_METRICS_TOKEN": secrets.token_hex(12), "AB_API_PORT": str(self.port)}
+        self.secrets += [v for k, v in lines.items() if k != "AB_API_PORT"]
+        fd = os.open(self.env, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.writelines(f"{k}={v}\n" for k, v in lines.items())
+
+    def compose(self, *args: str, check: bool = True, timeout: int = 900
+                ) -> subprocess.CompletedProcess[str]:
+        cmd = ["docker", "compose", "-p", self.name, "--env-file", str(self.env),
+               "-f", str(COMPOSE_FILE), *args]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if check and r.returncode != 0:
+            raise AssertionError(f"{' '.join(args)} failed ({r.returncode}): {self.scrub(r.stderr)[-800:]}")
+        return r
+
+    def admin(self, *args: str, env: dict[str, str] | None = None, check: bool = True
+              ) -> subprocess.CompletedProcess[str]:
+        extra: list[str] = []
+        for k, v in (env or {}).items():
+            extra += ["-e", f"{k}={v}"]
+        return self.compose("exec", "-T", *extra, "api", "ab-admin", *args, check=check)
+
+    def scrub(self, text: str) -> str:
+        for s in self.secrets:
+            text = text.replace(s, "[REDACTED]")
+        return text
+
+    def read(self, path: str) -> str:
+        return self.compose("exec", "-T", "api", "cat", path).stdout
+
+    def login(self, user: str, pw: str) -> int:
+        return httpx.post(f"http://127.0.0.1:{self.port}/v1/auth/login",
+                          json={"username": user, "password": pw}, timeout=15).status_code
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory):
+    if not _docker_ok():
+        pytest.skip("docker compose is not available (SKIPPED, not a pass)")
+    p = Project(tmp_path_factory.mktemp("composeit"))
+    try:
+        p.compose("up", "--build", "--wait", "api", "postgres")
+        yield p
+    finally:
+        r = p.compose("logs", "--no-color", "--tail=150", check=False)
+        (ROOT / ".cache").mkdir(exist_ok=True)
+        (ROOT / ".cache" / f"{p.name}.log").write_text(p.scrub(r.stdout + r.stderr))
+        p.compose("down", "-v", "--remove-orphans", check=False)  # this project only
+
+
+def _creds(text: str) -> dict[str, str]:
+    return dict(line.split("\t", 1) for line in text.splitlines() if "\t" in line)
+
+
+def test_documented_rotation_works_under_compose_exec(project):
+    """The exact documented command: exec into the running api container, no extra env."""
+    old = _creds(project.read("/data/credentials.tsv"))
+    assert "dev-admin" in old and project.login("dev-admin", old["dev-admin"]) == 200
+    key_before = hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest()
+
+    # an active session that rotation must end
+    c = httpx.Client(base_url=f"http://127.0.0.1:{project.port}", timeout=15)
+    r = c.post("/v1/auth/login", json={"username": "dev-auditor",
+                                       "password": old["dev-auditor"]})
+    assert r.status_code == 200 and c.get("/v1/auth/me").status_code == 200
+
+    out = project.admin("rotate-dev-credentials", "--out", "/data/credentials-new.tsv")
+    assert "KeyError" not in out.stdout + out.stderr
+    new = _creds(project.read("/data/credentials-new.tsv"))
+    assert set(new) == set(old) and all(new[k] != old[k] for k in new)
+
+    assert project.login("dev-admin", old["dev-admin"]) == 401   # old password stops working
+    assert project.login("dev-admin", new["dev-admin"]) == 200   # new password works
+    assert c.get("/v1/auth/me").status_code == 401               # existing session ended
+
+    mode = project.compose("exec", "-T", "api", "stat", "-c", "%a",
+                           "/data/credentials-new.tsv").stdout.strip()
+    assert mode == "600" and stat.S_IMODE(int(mode, 8)) == 0o600
+
+    key_after = hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest()
+    assert key_after == key_before                                # signing key preserved
+    assert project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
+                           "select count(*) from events where type='operator.password_rotated'"
+                           ).stdout.strip() != "0"
+    for s in project.secrets + list(new.values()):
+        assert s not in out.stdout and s not in out.stderr
+
+
+def test_second_rotation_to_same_file_is_refused_and_leaves_it_intact(project):
+    before = project.read("/data/credentials-new.tsv")
+    r = project.admin("rotate-dev-credentials", "--out", "/data/credentials-new.tsv", check=False)
+    assert r.returncode == 3 and "refusing to overwrite" in r.stderr
+    assert project.read("/data/credentials-new.tsv") == before
+
+
+def test_missing_app_password_gives_sanitized_error_without_owner_fallback(project):
+    r = project.admin("check-config", env={"AB_APP_DB_PASSWORD": ""}, check=False)
+    text = r.stdout + r.stderr
+    assert r.returncode == 2 and "configuration error" in text
+    assert "AB_APP_DB_PASSWORD" in text and "Traceback" not in text
+    for s in project.secrets:
+        assert s not in text
+
+
+def test_owner_role_is_refused_for_admin_commands(project):
+    r = project.admin("revoke-sessions", "dev-admin", env={"AB_DB_USER": "ab_owner"}, check=False)
+    assert r.returncode == 2 and "Traceback" not in r.stderr
+
+
+def test_ledger_events_preserved_after_rotation(project):
+    time.sleep(1)
+    r = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
+                        "select count(*) from events")
+    assert int(r.stdout.strip()) > 0

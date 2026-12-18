@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Envelope, type Task } from "@/lib/api";
 import { formatDurationUs, formatTime, shortId } from "@/lib/format";
 import { Badge, Empty, ErrorBox, Json, Loading, stateTone } from "@/components/ui";
+import { can } from "@/lib/access";
 import { useSession } from "../../layout";
 
 type Call = { id: string; seq: number; tool: string; state: string; error_code: string | null; duration_us: number | null; created_at: string };
@@ -33,7 +34,7 @@ export default function TaskPage({ params }: { params: Promise<{ id: string }> }
       <h2>Authority (immutable grant)</h2>
       <Json value={t.grant} />
       <p className="mono muted">grant hash {t.grant_hash}</p>
-      {t.state === "active" && me.roles.includes("task_issuer") && (
+      {t.state === "active" && can(me, ["POST", "/v1/tasks/{task_id}/revoke"]) && (
         <div className="card">
           <label htmlFor="reason">Revoke this task. The next call from its token is denied.</label>
           <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />

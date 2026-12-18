@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { can } from "@/lib/access";
+import { describeError } from "@/lib/errors";
+import { initialState, isDirty, planSave, reducer } from "@/lib/policyEditor";
 import { PolicyComposer } from "@/components/PolicyComposer";
 import { Badge, Empty, ErrorBox, Json, Loading, stateTone } from "@/components/ui";
 import { useSession } from "../layout";
@@ -15,35 +18,81 @@ export default function Policies() {
   const me = useSession();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["policies"], queryFn: () => api<Version[]>("/v1/policies"), refetchInterval: 4000 });
-  const [text, setText] = useState('{\n  "schema": 1,\n  "name": "my-policy",\n  "rules": []\n}');
-  const [key, setKey] = useState("default");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [ed, dispatch] = useReducer(reducer, initialState);
   const [out, setOut] = useState<unknown>(null);
   const [requireTests, setRequireTests] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const author = me.roles.includes("policy_author");
-  const publisher = me.roles.includes("policy_publisher");
+  const [saving, setSaving] = useState(false);
+  const loadSeq = useRef(0);
+  const author = can(me, ["POST", "/v1/policies"]);
+  const publisher = can(me, ["POST", "/v1/policies/{pid}/publish"]);
+  const dirty = isDirty(ed);
+  const selected = ed.selected;
+  const selectedVersion = list.data?.find((v) => v.id === selected) ?? null;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const act = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => fn(),
     onSuccess: (r) => { setOut(r); setErr(null); void qc.invalidateQueries({ queryKey: ["policies"] }); },
-    onError: (e) => setErr(e instanceof Error ? e.message : "failed"),
+    onError: (e) => setErr(describeError(e).detail),
   });
-  const parse = (): unknown => { try { return JSON.parse(text) as unknown; } catch { throw new Error("The editor does not contain valid JSON."); } };
+
+  const confirmDiscard = (what: string): boolean => !dirty || window.confirm(`You have unsaved changes in the editor. ${what} will discard them. Continue?`);
+
+  /** Loads a version into the editor. Late responses from earlier requests are ignored by token. */
+  async function openInEditor(v: Version) {
+    if (ed.source?.id === v.id && !dirty) return;
+    if (!confirmDiscard(`Opening ${v.key} v${v.version}`)) return;
+    const token = ++loadSeq.current;
+    dispatch({ type: "load_start", token });
+    try {
+      const full = await api<{ document: unknown }>(`/v1/policies/${v.id}`);
+      dispatch({ type: "load_ok", token, source: { id: v.id, key: v.key, version: v.version, status: v.status }, document: full.document });
+    } catch (e) {
+      dispatch({ type: "load_fail", token, message: describeError(e).detail });
+    }
+  }
+
+  async function save() {
+    const plan = planSave(ed);
+    if (!plan.ok) { setErr(plan.reason); return; }
+    setSaving(true);
+    try {
+      const created = await api<{ id: string; version: number; issues?: Issue[] }>("/v1/policies", { json: { key: plan.key, document: JSON.parse(ed.text) as unknown } });
+      dispatch({ type: "saved", source: { id: created.id, key: plan.key, version: created.version, status: "draft" } });
+      setOut(created);
+      setErr(null);
+      void qc.invalidateQueries({ queryKey: ["policies"] });
+    } catch (e) {
+      setErr(describeError(e).detail);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const plan = planSave(ed);
+  const savedKindLabel = plan.ok && plan.kind === "save_as" ? "Save as new policy" : "Save as new draft version";
 
   return (
     <>
       <h1>Policies</h1>
       <p className="muted">Policies are typed, versioned and immutable once published. Evaluation is deterministic and never delegated to a model.</p>
-      {list.isLoading ? <Loading what="policy versions" /> : list.error ? <ErrorBox error={list.error} /> : list.data?.length === 0 ? <Empty>No policy has been created. Tasks cannot be issued until one is active.</Empty> : (
-        <div className="table-wrap"><table aria-label="Policy versions"><thead><tr><th>Key</th><th>Version</th><th>Status</th><th>IR hash</th><th /></tr></thead>
+      {list.isLoading ? <Loading what="policy versions" /> : list.error ? <ErrorBox error={list.error} retry={() => void list.refetch()} /> : list.data?.length === 0 ? <Empty>No policy has been created. Tasks cannot be issued until one is active.</Empty> : (
+        <div className="table-wrap"><table aria-label="Policy versions"><thead><tr><th>Key</th><th>Version</th><th>Status</th><th>IR hash</th><th><span className="sr">Actions</span></th></tr></thead>
           <tbody>{list.data?.map((v) => (
-            <tr key={v.id}><td>{v.key}</td><td>{v.version}</td><td><Badge tone={stateTone(v.status)}>{v.status}</Badge></td><td className="mono">{v.ir_hash?.slice(0, 16) ?? ""}</td>
-              <td><button onClick={() => setSelected(v.id)}>Select</button></td></tr>))}</tbody></table></div>
+            <tr key={v.id} className={v.id === selected ? "sel" : ""}><td className="wrap">{v.key}</td><td>{v.version}</td><td><Badge tone={stateTone(v.status)}>{v.status}</Badge></td><td className="mono">{v.ir_hash?.slice(0, 16) ?? ""}</td>
+              <td><button aria-pressed={v.id === selected} aria-label={`Select ${v.key} version ${v.version}`} onClick={() => dispatch({ type: "select", id: v.id })}>Select</button></td></tr>))}</tbody></table></div>
       )}
       {selected && (
-        <div className="card" style={{ marginTop: "1rem" }}>
-          <strong>Selected version</strong> <span className="mono">{selected.slice(0, 8)}</span>
+        <div className="card" style={{ marginTop: "1rem" }} aria-label="Selected version">
+          <strong>Selected version</strong>{" "}
+          <span className="mono wrap">{selectedVersion ? `${selectedVersion.key} v${selectedVersion.version}` : selected.slice(0, 8)}</span>
           <div className="row" style={{ marginTop: "0.6rem" }}>
             <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/validate`, { method: "POST" }))}>Validate and analyze</button>
             <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/run-tests`, { method: "POST" }))}>Run saved tests</button>
@@ -55,23 +104,50 @@ export default function Policies() {
             )}
             {publisher && <button className="primary" onClick={() => act.mutate(() => api(`/v1/policies/${selected}/publish`, { json: { require_tests_pass: requireTests } }))}>Publish</button>}
             {publisher && <button className="primary" onClick={() => { if (window.confirm("Activate this version for all new calls?")) act.mutate(() => api("/v1/policy-activations", { json: { policy_version_id: selected } })); }}>Activate</button>}
-            <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}`).then((v) => { setText(JSON.stringify((v as { document: unknown }).document, null, 2)); return v; }))}>Load document into editor</button>
+            {selectedVersion && <button onClick={() => void openInEditor(selectedVersion)}>Open in editor</button>}
           </div>
         </div>
       )}
       {author && (
         <>
           <h2>Editor</h2>
-          <label htmlFor="pkey">Policy key</label>
-          <input id="pkey" value={key} onChange={(e) => setKey(e.target.value)} pattern="[a-z0-9_.\-]{1,64}" />
-          <label htmlFor="pdoc">Policy document (JSON, schema 1)</label>
-          <textarea id="pdoc" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
-          <div className="row" style={{ marginTop: "0.6rem" }}>
-            <button className="primary" onClick={() => act.mutate(() => api("/v1/policies", { json: { key, document: parse() } }))}>Save as new draft version</button>
+          <div className="card" aria-label="Editor source and destination" data-testid="editor-source">
+            {ed.source ? (
+              <p style={{ margin: 0 }}>
+                Loaded from <strong className="wrap">{ed.source.key}</strong> version <strong>{ed.source.version}</strong> <Badge tone={stateTone(ed.source.status)}>{ed.source.status}</Badge>.
+                {ed.source.status === "published" && " Published versions never change; saving creates a new draft."}
+              </p>
+            ) : (
+              <p style={{ margin: 0 }}>New document, not based on a saved version.</p>
+            )}
+            {ed.loading && <p role="status" className="muted">Loading document…</p>}
+            {ed.loadError && <p className="err" role="alert">Could not load the document: {ed.loadError}</p>}
+            <p role="status" data-testid="dirty-state" className={dirty ? "" : "muted"} style={{ margin: "0.4rem 0 0" }}>{dirty ? "Unsaved changes in the editor." : "No unsaved changes."}</p>
+            {ed.source && !ed.saveAs ? (
+              <div style={{ marginTop: "0.6rem" }}>
+                <div>Destination: new draft version of <strong className="wrap" data-testid="dest-key">{ed.destKey}</strong></div>
+                <button style={{ marginTop: "0.4rem" }} onClick={() => dispatch({ type: "begin_save_as" })}>Save as a different key…</button>
+              </div>
+            ) : (
+              <div style={{ marginTop: "0.4rem" }}>
+                <label htmlFor="pkey">{ed.source ? "New policy key (Save As)" : "Policy key"}</label>
+                <input id="pkey" value={ed.destKey} onChange={(e) => dispatch({ type: "set_dest", key: e.target.value })} pattern="[a-z0-9_.\-]{1,64}" aria-describedby="pkey-help" />
+                <div id="pkey-help" className="muted">Lowercase letters, digits, dot, underscore, hyphen. Saving under a key that exists adds a version to it.</div>
+                {ed.source && <button style={{ marginTop: "0.4rem" }} onClick={() => dispatch({ type: "cancel_save_as" })}>Cancel Save As</button>}
+              </div>
+            )}
           </div>
+          <label htmlFor="pdoc">Policy document (JSON, schema 1)</label>
+          <textarea id="pdoc" value={ed.text} onChange={(e) => dispatch({ type: "edit", text: e.target.value })} spellCheck={false} />
+          <div className="row" style={{ marginTop: "0.6rem" }}>
+            <button className="primary" disabled={saving || ed.loading || !plan.ok} aria-describedby={!plan.ok ? "save-why" : undefined} onClick={() => void save()}>{saving ? "Saving…" : savedKindLabel}</button>
+            <button disabled={ed.loading} onClick={() => { if (confirmDiscard("Starting a new document")) dispatch({ type: "new_document" }); }}>Start a new document</button>
+            {ed.source && <button disabled={!dirty} onClick={() => { if (window.confirm("Discard your changes and restore the loaded document?")) dispatch({ type: "edit", text: ed.baseline }); }}>Discard changes</button>}
+          </div>
+          {!plan.ok && <p id="save-why" className="muted" data-testid="save-blocked">Cannot save yet: {plan.reason}</p>}
           <h2>Visual composer</h2>
           <p className="muted">Edits the same document as the JSON editor above. Anything it does not model is preserved exactly.</p>
-          <PolicyComposer text={text} onChange={setText} />
+          <PolicyComposer text={ed.text} onChange={(t) => dispatch({ type: "edit", text: t })} />
         </>
       )}
       {err && <p className="err" role="alert">{err}</p>}

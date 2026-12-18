@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, setCsrf, type Me } from "@/lib/api";
 
 type LoginResult = { username: string; roles: string[]; csrf_token: string };
@@ -10,6 +10,8 @@ export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [expired, setExpired] = useState(false);
+  useEffect(() => setExpired(new URLSearchParams(window.location.search).get("expired") === "1"), []);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -33,6 +35,7 @@ export default function LoginPage() {
     <main id="main" className="card login">
       <h1>Sign in</h1>
       <p className="muted">Operator access to the Agent Boundary control plane.</p>
+      {expired && <p role="status" data-testid="session-expired">Your session ended. Sign in again to continue.</p>}
       <form onSubmit={submit}>
         <label htmlFor="username">Username</label>
         <input id="username" name="username" autoComplete="username" required minLength={3} />
