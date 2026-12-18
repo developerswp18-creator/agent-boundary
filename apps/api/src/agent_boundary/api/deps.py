@@ -108,3 +108,22 @@ def route_declarations(app: Any) -> dict[str, str]:
         for m in sorted(route.methods or ()):
             out[f"{m} {route.path}"] = decl
     return out
+
+
+def access_map(app: Any, roles: frozenset[str]) -> dict[str, bool]:
+    """For one operator's roles: which declared routes the server will accept.
+
+    Derived from the same declarations that ``authz`` enforces, so the UI never keeps a second
+    copy of the permission model. It is advisory for rendering: the server still checks every
+    request.
+    """
+    decls = getattr(app.state, "route_decls", None)
+    if decls is None:
+        decls = app.state.route_decls = route_declarations(app)
+    out: dict[str, bool] = {}
+    for key, decl in decls.items():
+        method = key.split(" ", 1)[0]
+        if decl in ("public", "MISSING") or method in ("HEAD", "OPTIONS"):
+            continue
+        out[key] = True if decl == "any_operator" else bool(roles & set(decl.split(",")))
+    return out
