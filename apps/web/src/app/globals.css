@@ -46,7 +46,7 @@ h2 { font-size: var(--step-0); margin: 1.6rem 0 0.6rem; color: var(--muted); fon
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
 th, td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-weight: 600; background: var(--ink-2); white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; background: var(--ink-2); }
 tr:last-child td { border-bottom: 0; }
 tr.sel { background: var(--ink-3); }
 .badge { display: inline-block; border-radius: 999px; padding: 0.05rem 0.55rem; border: 1px solid var(--line); font-size: 0.78rem; white-space: nowrap; }

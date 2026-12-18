@@ -149,11 +149,13 @@ test("invalid JSON blocks saving with a reason and recovers when fixed; unsuppor
   expect(out.rules[0].effect).toBe("allow");
 });
 
-test("a publisher cannot see the editor; an author cannot publish", async ({ page }) => {
+test("a publisher cannot see the editor", async ({ page }) => {
   await login(page, "publisher");
   await page.getByRole("link", { name: "Policies" }).click();
   await expect(page.getByRole("heading", { name: "Editor" })).toHaveCount(0);
-  await page.context().clearCookies();
+});
+
+test("an author cannot publish", async ({ page }) => {
   await login(page, "author");
   await page.getByRole("link", { name: "Policies" }).click();
   await page.getByRole("button", { name: /^Select / }).first().click();

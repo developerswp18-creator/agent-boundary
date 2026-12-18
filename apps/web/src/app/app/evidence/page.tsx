@@ -51,13 +51,13 @@ export default function Evidence() {
         <p style={{ margin: "0.4rem 0 0" }}>{s.limits}</p>
       </div>
       <h2>Ledger</h2>
-      <table aria-label="Ledger status"><tbody>
+      <div className="table-wrap"><table aria-label="Ledger status"><tbody>
         <tr><th>Length</th><td className="mono">{s.length}</td></tr>
         <tr><th>Head hash</th><td className="mono">{s.head_hash}</td></tr>
         <tr><th>Last checkpoint</th><td className="mono">{s.last_checkpoint ? `seq ${s.last_checkpoint.seq_through} by key ${s.last_checkpoint.key_id}, ${formatTime(s.last_checkpoint.created_at)}` : "none yet"}</td></tr>
         <tr><th>Events after last checkpoint (chained, unsigned)</th><td className="mono">{s.pending_unsigned_events}</td></tr>
         <tr><th>Signing public key (hex)</th><td className="mono">{s.public_key}</td></tr>
-      </tbody></table>
+      </tbody></table></div>
       {s.length === 0 && <Empty>The ledger is empty.</Empty>}
       <h2>Export</h2>
       {s.length > 0 && (
