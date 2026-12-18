@@ -35,9 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Install workspace
         run: |
-          uv sync --all-packages --python 3.12
-          uv lock
-          cp uv.lock /tmp/uv.lock.generated
+          uv sync --all-packages --locked --python 3.12
       - name: Lint
         run: uv run ruff check .
       - name: Type check
@@ -55,6 +53,5 @@ jobs:
         with:
           name: python-ci
           path: |
-            /tmp/uv.lock.generated
             pytest.log
             pytest-report.xml

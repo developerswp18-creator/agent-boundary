@@ -26,7 +26,7 @@ cond = st.one_of(
 rule = st.builds(
     lambda i, e, t, c: {"id": f"r{i}", "effect": e, "tools": t, "when": c},
     st.integers(0, 10**6), st.sampled_from(["allow", "deny", "require_approval"]),
-    st.lists(st.sampled_from(TOOLS + ["*"]), min_size=1, max_size=3, unique=True), cond,
+    st.lists(st.sampled_from([*TOOLS, "*"]), min_size=1, max_size=3, unique=True), cond,
 )
 rules = st.lists(rule, min_size=0, max_size=8, unique_by=lambda r: r["id"])
 call = st.fixed_dictionaries({
