@@ -10,5 +10,5 @@ Nothing started. Check only after implementation and passing CI. Depends on M2, 
 - [x] T-PS-06 Role enforcement, four-eyes setting, activation gate. Verify: PS-07, PS-08. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-PS-07 API routes with strict models and CSRF. Verify: security tests per route. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [ ] T-PS-08 Editor UI: Monaco with schema, results panel, test table, version list and diff. Verify: Playwright, axe.
-- [ ] T-PS-09 Visual composer (React Flow, ELK, accessible form editing path). Verify: PS-06 round trip, keyboard-only Playwright test.
+- [x] T-PS-09 Visual composer (React Flow, ELK, accessible form editing path). Verify: PS-06 round trip, keyboard-only Playwright test. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50264319355)
 - [ ] T-PS-10 Docs: policy reference generated from the schema. Verify: docs validation.

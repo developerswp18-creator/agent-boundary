@@ -14,6 +14,6 @@ Nothing started. Check a box only after implementation and a passing CI run. Dep
 - [x] T-GW-10 Secret canary and structural import tests. Verify: GW-10, NF-05. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-GW-11 Compose network placement and agent harness (`tools/ab-agent`). Verify: E2E-06. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852740)
 - [ ] T-GW-12 Metrics, spans, events. Verify: assertions on `/metrics` and event types in integration tests.
-- [ ] T-GW-13 Operator routes and UI for the upstream registry. Verify: Playwright (after M9 shell exists).
+- [x] T-GW-13 Operator routes and UI for the upstream registry. Verify: Playwright (after M9 shell exists). (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50264319355)
 - [x] T-GW-14 Overhead benchmark. Verify: NF-01 reported with method. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-GW-15 Update `docs/security/` with the gateway threat model and limits. Verify: docs validation and review. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)

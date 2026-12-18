@@ -69,7 +69,7 @@ Dependencies follow `docs/product/implementation-roadmap.md`.
 
 ## M10 Policy studio (see `policy-studio` spec)
 
-- [ ] S-90 Per `policy-studio/tasks.md`. Verify: PS-03..PS-08. **Open:** PS-03, PS-04, PS-05, PS-07 and PS-08 pass (API and analyzer tests in CI). PS-06 (visual composer round trip) is not met: the node-graph composer and the Monaco editor are not built, and the policies page is a validated JSON textarea.
+- [x] S-90 Per `policy-studio/tasks.md`. Verify: PS-03..PS-08. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50264319355)
 
 ## Slice exit
 

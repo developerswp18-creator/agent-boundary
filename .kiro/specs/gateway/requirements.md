@@ -26,6 +26,8 @@ Platform engineer (registers upstreams), agent (MCP client), operator (observes)
 | GW-R10 | The agent-facing request path shall have no access to upstream credentials. | GW-10 |
 | GW-R11 | At startup, the gateway shall recover calls left `executing` as `unknown_outcome` and shall not re-execute them. | GW-11 |
 | GW-R12 | The gateway shall return the same error for unknown and unpermitted tools. | GW-03 |
+| GW-R13 | Pinning a schema shall require the reviewed hash; re-pinning a changed or quarantined tool shall require acknowledgement. | GW-13 |
+| GW-R14 | Repeated identical registration shall be a no-op, and redefining an upstream shall need confirmation. | GW-14 |
 
 ## Non-functional
 

@@ -22,6 +22,7 @@ Policy as hand-written text is hard to review, test and explain.
 | PS-R06 | The test runner shall run saved cases through the production evaluator. | PS-05 |
 | PS-R07 | The visual composer shall edit the same document and round-trip losslessly. | PS-06 |
 | PS-R08 | Author and publisher roles shall be enforced. Activation shall be refused when validation fails. | PS-07, PS-08 |
+| PS-R10 | A policy with zero saved tests shall be reported as not tested and shall not satisfy a test gate. | PS-09 |
 | PS-R09 | The data catalog (labels on tables, columns and path prefixes) shall be part of the policy document. | GR-07 |
 
 ## Frontend

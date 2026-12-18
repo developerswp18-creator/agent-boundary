@@ -23,6 +23,7 @@ Standing agent authority is wider and longer-lived than any one task needs.
 | AZ-R07 | The system shall repeat-safe task creation using an idempotency key. | AZ-09 |
 | AZ-R08 | The system shall isolate tasks from one another across all operations. | AZ-07 |
 | AZ-R09 | The effective permission shall equal grant intersect policy. | AZ-10 |
+| AZ-R11 | The gateway shall re-check authority immediately before dispatch and enforce concurrency from durable state. | AZ-11 |
 | AZ-R10 | Operator mutating actions shall require the stated role and shall record the operator identity in events. | AZ-01, PS-07 |
 
 ## Grant constraint vocabulary (slice)
