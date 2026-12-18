@@ -2,10 +2,10 @@
 
 Nothing started. Check only after implementation and passing CI. Depends on M4, M6, evidence-vault T-EV-07.
 
-- [ ] T-CC-01 `NOTIFY` after commit, shared `LISTEN` connection, cursor read loop, SSE endpoint with `Last-Event-ID`. Verify: CC-01 integration test.
-- [ ] T-CC-02 REST read APIs: events, calls, summary (percentile SQL), topology, health. Verify: CC-06, CC-07 API tests.
-- [ ] T-CC-03 Alert rule engine and persistence. Verify: CC-09 per-rule tests.
-- [ ] T-CC-04 Role filtering and session and CSRF enforcement on all routes. Verify: CC-05 role matrix.
+- [x] T-CC-01 `NOTIFY` after commit, shared `LISTEN` connection, cursor read loop, SSE endpoint with `Last-Event-ID`. Verify: CC-01 integration test. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
+- [x] T-CC-02 REST read APIs: events, calls, summary (percentile SQL), topology, health. Verify: CC-06, CC-07 API tests. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
+- [x] T-CC-03 Alert rule engine and persistence. Verify: CC-09 per-rule tests. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
+- [x] T-CC-04 Role filtering and session and CSRF enforcement on all routes. Verify: CC-05 role matrix. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [ ] T-CC-05 App shell, auth pages, design tokens, layout. Verify: Playwright login flow, axe.
 - [ ] T-CC-06 `useEventStream` hook and store with reconnect and de-duplication. Verify: Vitest with a real local SSE test server, plus CC-04 Playwright.
 - [ ] T-CC-07 Live timeline view. Verify: CC-02, CC-03, E2E-05.

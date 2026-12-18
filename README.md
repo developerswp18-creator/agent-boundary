@@ -4,9 +4,17 @@ An execution control plane for autonomous AI agents: MCP-native governance, task
 
 ## Status
 
-**Phase 001: engineering foundation. No product capability is implemented or operational yet.**
+**The backend vertical slice is implemented and verified in CI. The web application is not built yet.**
 
-This repository currently contains project rules, specifications scaffolding and documentation only. There is no application code, no API, no UI and no tests to run. Anything described below as a capability is a plan.
+What exists and is tested (CI run [50232852680](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680), 227 tests; independent live run [50232852740](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852740) against the compose stack):
+
+- An MCP gateway on the official SDK (Streamable HTTP) with per-request task-token authentication, pinned tool schemas, drift quarantine, and a fail-closed call pipeline.
+- Task-scoped grants with expiry, revocation, budgets and a policy ceiling. Deterministic policy evaluator with guards, post-execution redaction, and human approvals bound to exact arguments.
+- Real upstream MCP servers: a filesystem server and a PostgreSQL server over labeled synthetic fixtures.
+- A hash-chained, Ed25519-checkpointed evidence ledger, export bundles, and an independent offline verifier (`ab-verify`).
+- Operator REST API, SSE event stream with cursor resume, backend alert rules, metrics.
+
+Not built: the web application (command center, policy studio UI, narrative site), OpenTelemetry tracing, and modules 05, 07, 09, 10 and 12. See [`.kiro/specs/core-slice/tasks.md`](.kiro/specs/core-slice/tasks.md) for exact task state with CI evidence, and [`docs/security/implemented-controls.md`](docs/security/implemented-controls.md) for limits.
 
 ## Problem
 
@@ -55,7 +63,25 @@ Python, FastAPI, PostgreSQL, the official MCP SDK, Redis Streams, and OPA/Rego o
 
 ## Getting started
 
-There is nothing to build or run yet. Prerequisites and verified tool versions are listed in [`docs/architecture/environment-baseline.md`](docs/architecture/environment-baseline.md).
+Requirements: Docker with Compose, and [uv](https://docs.astral.sh/uv/) for host-side tools.
+
+```sh
+./infra/dev-up.sh                      # generates throwaway secrets in .docker-data/, builds, starts the stack
+docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
+uv sync --all-packages --locked
+uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv   # independent end-to-end verification
+```
+
+Run the test suite (needs PostgreSQL 16; the URL below is an example):
+
+```sh
+export AB_TEST_DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@127.0.0.1:5432/DBNAME
+uv sync --all-packages --locked && uv run pytest
+```
+
+Connect any MCP client to `http://127.0.0.1:8000/mcp` with `Authorization: Bearer <task token>`; tokens are issued by `POST /v1/tasks`. `tools/ab-agent/ab_agent.py` is a small harness client. Verify an exported bundle offline with `ab-verify bundle.zip --trusted-key <hex public key>`.
+
+These commands were executed in CI on GitHub-hosted runners. They have not been run on a developer workstation by the authoring agent.
 
 ## Contributing and security
 
