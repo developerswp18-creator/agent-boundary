@@ -1,0 +1,118 @@
+name: dependency-probe
+
+# Verifies that the ADR 0002 candidate stack resolves, installs and works
+# together on real runners. Results are printed and uploaded as artifacts.
+
+on:
+  push:
+    branches: ["ci/**"]
+    paths: ["infra/probes/**", ".github/workflows/dependency-probe.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: probe
+          POSTGRES_PASSWORD: probe-ci-only
+          POSTGRES_DB: probe
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U probe -d probe"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PROBE_DATABASE_URL: postgresql+asyncpg://probe:probe-ci-only@127.0.0.1:5432/probe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Resolve and install candidates
+        run: |
+          uv venv --python ${{ matrix.python }} .venv
+          uv pip compile infra/probes/python/requirements.in -o resolved-${{ matrix.python }}.txt
+          uv pip install --python .venv/bin/python -r resolved-${{ matrix.python }}.txt
+          uv pip check --python .venv/bin/python
+      - name: Run compatibility probe
+        run: .venv/bin/python infra/probes/python/probe.py | tee probe-${{ matrix.python }}.log
+      - name: Audit resolved dependencies for known vulnerabilities
+        run: |
+          uv tool run pip-audit -r resolved-${{ matrix.python }}.txt --no-deps --disable-pip 2>&1 | tee audit-${{ matrix.python }}.log
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-${{ matrix.python }}
+          path: |
+            resolved-${{ matrix.python }}.txt
+            probe-${{ matrix.python }}.log
+            audit-${{ matrix.python }}.log
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install candidates (reports peer dependency conflicts)
+        working-directory: infra/probes/web
+        run: |
+          pnpm install --no-frozen-lockfile --strict-peer-dependencies=false 2>&1 | tee ../../../install-${{ matrix.node }}.log
+          pnpm ls --depth 0 | tee ../../../versions-${{ matrix.node }}.txt
+      - name: Fail on unmet peer dependencies
+        working-directory: infra/probes/web
+        run: |
+          if grep -E "unmet peer|ERR_PNPM_PEER" ../../../install-${{ matrix.node }}.log; then
+            echo "Unmet peer dependencies found"; exit 1
+          fi
+      - name: Audit
+        working-directory: infra/probes/web
+        run: pnpm audit --prod 2>&1 | tee ../../../audit-${{ matrix.node }}.log
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-node-${{ matrix.node }}
+          path: |
+            install-${{ matrix.node }}.log
+            versions-${{ matrix.node }}.txt
+            audit-${{ matrix.node }}.log
+
+  opa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: open-policy-agent/setup-opa@v2
+        with:
+          version: latest
+      - name: Evaluate a Rego policy
+        run: |
+          opa version
+          cat > /tmp/p.rego <<'EOF'
+          package probe
+          import rego.v1
+          default allow := false
+          allow if input.tool == "read_file"
+          EOF
+          test "$(opa eval -d /tmp/p.rego -I 'data.probe.allow' <<< '{"tool":"read_file"}' --format raw)" = "true"
+          test "$(opa eval -d /tmp/p.rego -I 'data.probe.allow' <<< '{"tool":"delete"}' --format raw)" = "false"
+          echo "PASS rego allow/deny evaluated by real OPA"
