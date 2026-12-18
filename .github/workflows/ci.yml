@@ -41,8 +41,10 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Type check
+        if: always()
         run: uv run mypy packages/verifier/src apps/api/src apps/upstreams/src
       - name: Tests
+        if: always()
         run: uv run pytest -ra --junitxml=pytest-report.xml 2>&1 | tee pytest.log
       - name: Verifier installs and runs in a clean environment
         run: |

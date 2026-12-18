@@ -7,7 +7,7 @@ all routes and fails if one lacks a declaration.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException, Request
 
@@ -81,6 +81,7 @@ def route_declarations(app: Any) -> dict[str, str]:
         calls += [d.dependency for d in route.dependencies]
         decl = "MISSING"
         for call in calls:
+            call = cast("Any", call)
             if getattr(call, "ab_public", False):
                 decl = "public"
             elif hasattr(call, "ab_roles"):
