@@ -6,13 +6,13 @@ Nothing started. Check only after implementation and passing CI. Depends on M4, 
 - [x] T-CC-02 REST read APIs: events, calls, summary (percentile SQL), topology, health. Verify: CC-06, CC-07 API tests. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-CC-03 Alert rule engine and persistence. Verify: CC-09 per-rule tests. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [x] T-CC-04 Role filtering and session and CSRF enforcement on all routes. Verify: CC-05 role matrix. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
-- [ ] T-CC-05 App shell, auth pages, design tokens, layout. Verify: Playwright login flow, axe.
-- [ ] T-CC-06 `useEventStream` hook and store with reconnect and de-duplication. Verify: Vitest with a real local SSE test server, plus CC-04 Playwright.
-- [ ] T-CC-07 Live timeline view. Verify: CC-02, CC-03, E2E-05.
-- [ ] T-CC-08 Task list and task page. Verify: Playwright.
-- [ ] T-CC-09 Call detail with decision explanation and evidence link. Verify: CC-10.
+- [x] T-CC-05 App shell, auth pages, design tokens, layout. Verify: Playwright login flow, axe. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] T-CC-06 `useEventStream` hook and store with reconnect and de-duplication. Verify: Vitest with a real local SSE test server, plus CC-04 Playwright. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] T-CC-07 Live timeline view. Verify: CC-02, CC-03, E2E-05. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] T-CC-08 Task list and task page. Verify: Playwright. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
+- [x] T-CC-09 Call detail with decision explanation and evidence link. Verify: CC-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [ ] T-CC-10 Topology view (React Flow, ELK worker) with list alternative. Verify: Playwright, keyboard test.
-- [ ] T-CC-11 Health and alerts views. Verify: CC-07, CC-09.
+- [x] T-CC-11 Health and alerts views. Verify: CC-07, CC-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [ ] T-CC-12 Charts with accessible table alternatives. Verify: CC-06 equality check.
 - [ ] T-CC-13 Accessibility pass. Verify: CC-08 axe and keyboard scripts.
 - [ ] T-CC-14 Append-to-render latency measurement. Verify: NF-02 reported with method.

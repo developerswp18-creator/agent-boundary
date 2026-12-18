@@ -4,7 +4,7 @@ An execution control plane for autonomous AI agents: MCP-native governance, task
 
 ## Status
 
-**The backend vertical slice is implemented and verified in CI. The web application is not built yet.**
+**The backend vertical slice and the operational web application are implemented and verified in CI. The policy studio's visual composer is not built.**
 
 What exists and is tested (CI run [50232852680](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680), 227 tests; independent live run [50232852740](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852740) against the compose stack):
 
@@ -14,7 +14,9 @@ What exists and is tested (CI run [50232852680](https://github.com/developerswp1
 - A hash-chained, Ed25519-checkpointed evidence ledger, export bundles, and an independent offline verifier (`ab-verify`).
 - Operator REST API, SSE event stream with cursor resume, backend alert rules, metrics.
 
-Not built: the web application (command center, policy studio UI, narrative site), OpenTelemetry tracing, and modules 05, 07, 09, 10 and 12. See [`.kiro/specs/core-slice/tasks.md`](.kiro/specs/core-slice/tasks.md) for exact task state with CI evidence, and [`docs/security/implemented-controls.md`](docs/security/implemented-controls.md) for limits.
+- A Next.js web app: live timeline over SSE, tasks and issuance, call detail with decision explanation, approvals with exact arguments, policies (JSON editor), evidence export, topology, health and alerts, and a narrative page with custom shaders and a static fallback. Verified by 9 unit tests and 18 Playwright tests against the real stack (web run [50234961320](https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)).
+
+Not built: the visual policy composer and Monaco editor, OpenTelemetry tracing, and modules 05, 07, 09, 10 and 12. See [`.kiro/specs/core-slice/tasks.md`](.kiro/specs/core-slice/tasks.md) for exact task state with CI evidence, and [`docs/security/implemented-controls.md`](docs/security/implemented-controls.md) for limits.
 
 ## Problem
 
@@ -80,6 +82,13 @@ uv sync --all-packages --locked && uv run pytest
 ```
 
 Connect any MCP client to `http://127.0.0.1:8000/mcp` with `Authorization: Bearer <task token>`; tokens are issued by `POST /v1/tasks`. `tools/ab-agent/ab_agent.py` is a small harness client. Verify an exported bundle offline with `ab-verify bundle.zip --trusted-key <hex public key>`.
+
+Web app (Node 22, pnpm 10), with the stack above running:
+
+```sh
+pnpm install && pnpm --filter @agent-boundary/web build
+cd apps/web && API_URL=http://127.0.0.1:8000 pnpm exec next start -p 3000   # then open http://127.0.0.1:3000
+```
 
 These commands were executed in CI on GitHub-hosted runners. They have not been run on a developer workstation by the authoring agent.
 

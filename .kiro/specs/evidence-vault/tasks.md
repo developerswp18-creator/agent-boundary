@@ -13,7 +13,7 @@ Nothing started. Check only after implementation and passing CI. Slice tasks fir
 - [x] T-EV-07 Appender with advisory lock inside caller transaction. Verify: EV-05, EV-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [ ] T-EV-08 Checkpoint scheduler and readiness coupling. Verify: integration tests with induced signer failure.
 - [x] T-EV-09 Export builder (range and task scopes), manifest, deterministic zip. Verify: verifier accepts real exports. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
-- [ ] T-EV-10 Evidence UI: status, export dialog, limits statement. Verify: EV-11 Playwright, axe.
+- [x] T-EV-10 Evidence UI: status, export dialog, limits statement. Verify: EV-11 Playwright, axe. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-EV-11 Self-check job and alert. Verify: induced corruption in a test database raises the alert. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
 - [ ] T-EV-12 Throughput and verification benchmarks. Verify: NF-03, NF-04 reported.
 - [x] T-EV-13 Docs: evidence format spec and attack matrix in `docs/security/`. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50232852680)
