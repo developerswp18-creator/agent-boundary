@@ -71,12 +71,13 @@ async def test_repeated_denials_raise_a_backend_alert(stack):
     tid, tok = await stack.new_task()
     for _ in range(5):
         await stack.call(tok, "filesystem__delete_file", {"path": "/x"})
-    raised = await alerts.run_rules(stack.db, stack.settings)
-    assert "repeated_denials" in raised
+    # The app's own alert loop may raise it first; either way exactly one alert must exist.
+    await alerts.run_rules(stack.db, stack.settings)
     again = await alerts.run_rules(stack.db, stack.settings)  # deduplicated
     assert "repeated_denials" not in again
     listing = await stack.ops["auditor"].ok("GET", "/v1/alerts")
-    assert any(a["rule"] == "repeated_denials" and tid in a["message"] for a in listing)
+    mine = [a for a in listing if a["rule"] == "repeated_denials" and tid in a["message"]]
+    assert len(mine) == 1
     assert await stack.scalar("SELECT count(*) FROM events WHERE type = 'alert.raised'") >= 1
 
 
@@ -87,12 +88,12 @@ async def test_approval_backlog_alert(stack):
     stack.settings.alert_approval_backlog_s = 1
     try:
         await asyncio.sleep(1.5)
-        raised = await alerts.run_rules(stack.db, stack.settings)
+        await alerts.run_rules(stack.db, stack.settings)
+        listing = await stack.ops["auditor"].ok("GET", "/v1/alerts")
     finally:
         stack.settings.alert_approval_backlog_s = 300
-    assert "approval_backlog" in raised
-    listing = await stack.ops["auditor"].ok("GET", "/v1/alerts")
-    assert any(held["error"]["approval_id"] in a["message"] for a in listing)
+    mine = [a for a in listing if held["error"]["approval_id"] in a["message"]]
+    assert len(mine) == 1 and mine[0]["rule"] == "approval_backlog"
 
 
 async def test_chain_self_check_passes_on_a_healthy_ledger(stack):
