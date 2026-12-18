@@ -136,3 +136,18 @@ async def test_role_permissions_doc_matches_declarations(stack):
             continue
         declared[key] = {"*"} if decl == "any_operator" else set(decl.split(","))
     assert documented == declared
+
+
+async def test_revoking_the_task_after_approval_prevents_the_write(stack):
+    """ST-06: authority revoked between approval and retry means no upstream write."""
+    tid, tok = await stack.new_task()
+    held = await stack.call(tok, "filesystem__write_file", WRITE)
+    aid = held["error"]["approval_id"]
+    r = await stack.ops["approver"].req("POST", f"/v1/approvals/{aid}/decision",
+                                        json={"decision": "approve", "note": "ok"})
+    assert r.status_code == 200
+    before = [x for x in stack.upstream_requests() if x["tool"] == "write_file"]
+    await stack.ops["issuer"].ok("POST", f"/v1/tasks/{tid}/revoke", json={"reason": "changed"})
+    after = await stack.call(tok, "filesystem__write_file", WRITE)
+    assert "error" in after and "ok" not in after
+    assert [x for x in stack.upstream_requests() if x["tool"] == "write_file"] == before

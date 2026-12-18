@@ -200,6 +200,19 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | NR-05 | The site shall adapt quality to measured frame time, and the measured frame times and method shall be reported before any performance claim. | B | P0 |
 | NR-06 | The scene shall dispose its GPU resources on unmount, verified by renderer resource counts. | E | P0 |
 
+## ST: Operational stabilization (phase 004.1)
+
+| ID | Criterion | Method | Priority |
+|----|-----------|--------|----------|
+| ST-01 | When an operator runs `ab-admin` through `docker compose exec`, the command shall resolve the same non-secret configuration as the API, shall use the least-privileged application role, shall never fall back to the database owner, shall write credential files with mode 0600 and refuse to overwrite, and shall fail with a sanitized, actionable message when configuration is missing. | I | P0 |
+| ST-02 | The policy editor shall keep the loaded policy key as the save destination, require an explicit Save As for any other key, show the source key and version, warn before discarding unsaved changes, ignore stale load responses, never change a published version, and preserve fields it does not model. | U | P0 |
+| ST-03 | The UI shall derive navigation and actions from the server's authorization decisions, shall keep server-side enforcement, shall separate 401 from 403 and shall not retry 403. | I | P0 |
+| ST-04 | The visual composer shall lay out rules in evaluation order without overlapping nodes, for empty, single, 4, 25 and long-name policies, with labelled, keyboard-operable zoom, fit and reset controls and a non-graph alternative. | U | P0 |
+| ST-05 | The topology view shall show agents, tasks, registered tools and upstreams from recorded data, draw requests for unregistered tools as such, aggregate repeated calls, offer filters, a legend and a details panel, and list the same relationships in a table. | I | P0 |
+| ST-06 | The approvals view shall show requesting agent, task, tool, arguments, policy decision, remaining validity and, for history, the deciding operator, and shall prevent duplicate submission and handle stale decisions. | I | P0 |
+| ST-07 | The overview shall offer validated time ranges (15m, 1h, 6h, 24h, 7d), label the range in UTC, separate current from historical figures and call duration from gateway overhead, and keep prior data visible with a notice when a refresh fails. | I | P0 |
+| ST-08 | Operational pages shall not overflow horizontally at 1366x768, 1440x900, 1920x1080, tablet, mobile and 200% zoom, shall keep sign-out reachable, and shall show errors in plain language. | E | P0 |
+
 ## Non-functional targets
 
 Targets are design goals to be measured. A missed target triggers a design review. It is never silently relaxed or claimed.
