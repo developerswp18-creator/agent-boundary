@@ -52,7 +52,7 @@ def fields(name: str, section: Schema) -> list[str]:
     for key, value in section["properties"].items():
         required = "Yes" if key in section.get("required", []) else "No"
         rows.append(f"| `{key}` | {required} | {shape(value)} |")
-    return rows + [""]
+    return [*rows, ""]
 
 
 def conditions(definition: Schema) -> dict[str, Schema]:
