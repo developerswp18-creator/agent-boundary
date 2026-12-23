@@ -20,6 +20,7 @@ from agent_boundary.domain.states import AGENT_RUN_TERMINAL, AgentRunState
 from agent_boundary.persistence import ledger
 from agent_boundary.persistence.db import Database
 from agent_boundary.services.operators import Operator
+from agent_boundary.services.tasks import RESERVED_AGENT
 
 LIVE = ("queued", "awaiting_model", "awaiting_tool", "awaiting_approval")
 READ_ALL_ROLES = frozenset({"admin", "auditor", "approver"})
@@ -40,7 +41,7 @@ _RUN_COLS = (
     " r.objective, r.state, r.code, r.provider, r.model, r.max_model_requests, r.max_tool_calls,"
     " r.model_requests, r.tool_calls, r.prompt_tokens, r.completion_tokens, r.cancel_requested,"
     " r.approval_id::text, r.final_answer, r.deadline_at, r.created_at, r.updated_at,"
-    " r.finished_at, t.state, t.budget, t.calls_used, t.expires_at, r.recoveries"
+    " r.finished_at, t.state, t.budget, t.calls_used, t.expires_at, r.recoveries, r.kind"
 )
 _RUN_FROM = (" FROM agent_runs r JOIN agents a ON a.id = r.agent_id JOIN operators op ON op.id ="
              " r.created_by JOIN tasks t ON t.id = r.task_id")
@@ -64,6 +65,7 @@ def _row(r: Any) -> dict[str, Any]:
         "task": {"state": r[24], "budget": r[25], "calls_used": r[26],
                  "expires_at": _iso(r[27])},
         "recoveries": r[28],
+        "kind": r[29],
         "terminal": r[7] in {s.value for s in AGENT_RUN_TERMINAL},
     }
 
@@ -81,7 +83,8 @@ async def eligible_tasks(db: Database, op: Operator) -> list[dict[str, Any]]:
             " IN ('queued','awaiting_model','awaiting_tool','awaiting_approval')) FROM tasks t"
             " JOIN agents a ON a.id = t.agent_id JOIN grants g ON g.id = t.grant_id WHERE"
             " t.created_by = CAST(:o AS uuid) AND t.state = 'active' AND t.expires_at > now()"
-            " ORDER BY t.created_at DESC LIMIT 50"), {"o": op.id})).all()
+            " AND a.name <> :reserved ORDER BY t.created_at DESC LIMIT 50"),
+            {"o": op.id, "reserved": RESERVED_AGENT})).all()
         reg = {r[0]: (r[1], r[2]) for r in (await conn.execute(text(
             "SELECT qualified_name, status, pinned_description FROM tool_registry"))).all()}
     out = []
@@ -102,6 +105,17 @@ async def create_run(db: Database, settings: Settings, op: Operator, *, task_id:
     st = provider_mod.status(settings)
     if not st.configured:
         raise AgentRunError("agent_not_configured", st.reason or "", 409)
+    async with db.begin() as conn:
+        return await create_run_in(conn, settings, op, task_id=task_id, objective=objective,
+                                   idempotency_key=idempotency_key)
+
+
+async def create_run_in(conn: AsyncConnection, settings: Settings, op: Operator, *,
+                        task_id: str, objective: str, idempotency_key: str,
+                        kind: str = "agent", max_model_requests: int | None = None,
+                        max_tool_calls: int | None = None) -> dict[str, Any]:
+    """Create a run inside the caller's transaction. ``kind="analyst"`` is used only by
+    services/analyst.py, on the analyst task it has just created."""
     if not 8 <= len(idempotency_key) <= 128:
         raise AgentRunError("idempotency_key_invalid",
                             "Idempotency-Key must be 8 to 128 characters", 422)
@@ -110,54 +124,57 @@ async def create_run(db: Database, settings: Settings, op: Operator, *, task_id:
         raise AgentRunError("objective_invalid", "objective must be 1 to 2000 characters", 422)
     req_hash = sha256_hex(json.dumps({"task_id": task_id, "objective": objective},
                                      sort_keys=True))
-    async with db.begin() as conn:
-        await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('agent-run/' || :o"
-                                " || '/' || :k, 0))"), {"o": op.id, "k": idempotency_key})
-        prior = (await conn.execute(text(
-            "SELECT id::text, request_hash FROM agent_runs WHERE created_by = CAST(:o AS uuid)"
-            " AND idempotency_key = :k"), {"o": op.id, "k": idempotency_key})).one_or_none()
-        if prior is not None:
-            if prior[1] != req_hash:
-                raise AgentRunError("idempotency_key_reuse",
-                                    "key used with a different request", 422)
-            return {**(await _get(conn, prior[0])), "created": False}
-        task = (await conn.execute(text(
-            "SELECT agent_id::text, created_by::text, state, expires_at <= now(), expires_at"
-            " FROM tasks WHERE id = CAST(:t AS uuid) FOR UPDATE"), {"t": task_id})).one_or_none()
-        if task is None:
-            raise AgentRunError("task_not_found", status=404)
-        if task[1] != op.id:
-            raise AgentRunError("not_task_owner",
-                                "only the operator who issued the task may start a run", 403)
-        if task[2] != "active" or task[3]:
-            raise AgentRunError("task_not_active", status=409)
-        live = (await conn.execute(text(
-            "SELECT id::text FROM agent_runs WHERE task_id = CAST(:t AS uuid) AND state IN"
-            " ('queued','awaiting_model','awaiting_tool','awaiting_approval')"),
-            {"t": task_id})).first()
-        if live is not None:
-            raise AgentRunError("run_already_active", f"run {live[0]} is still running", 409)
-        rid = (await conn.execute(text(
-            "INSERT INTO agent_runs (task_id, agent_id, created_by, idempotency_key, request_hash,"
-            " objective, state, provider, model, max_model_requests, max_tool_calls, deadline_at)"
-            " VALUES (CAST(:t AS uuid), CAST(:a AS uuid), CAST(:o AS uuid), :k, :h, :ob,"
-            " 'queued', :p, :m, :mm, :mt, least(now() + make_interval(secs => :d), :te))"
-            " RETURNING id::text"),
-            {"t": task_id, "a": task[0], "o": op.id, "k": idempotency_key, "h": req_hash,
-             "ob": objective, "p": settings.agent_provider, "m": settings.agent_model,
-             "mm": settings.agent_max_model_requests, "mt": settings.agent_max_tool_calls,
-             "d": settings.agent_max_duration_s, "te": task[4]})).scalar_one()
-        await add_step(conn, rid, "objective", "recorded",
-                       {"objective": objective}, {"role": "user", "content": objective})
-        await ledger.append(conn, [ledger.NewEvent(
-            "agent.run.created", "operator", op.id,
-            {"run_id": rid, "agent_id": task[0], "provider": settings.agent_provider,
-             "model": settings.agent_model, "objective_sha256": sha256_hex(objective),
-             "objective_chars": len(objective),
-             "limits": {"max_model_requests": settings.agent_max_model_requests,
-                        "max_tool_calls": settings.agent_max_tool_calls}},
-            task_id=task_id)])
-        return {**(await _get(conn, rid)), "created": True}
+    mm = max_model_requests or settings.agent_max_model_requests
+    mt = max_tool_calls or settings.agent_max_tool_calls
+    await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('agent-run/' || :o"
+                            " || '/' || :k, 0))"), {"o": op.id, "k": idempotency_key})
+    prior = (await conn.execute(text(
+        "SELECT id::text, request_hash FROM agent_runs WHERE created_by = CAST(:o AS uuid)"
+        " AND idempotency_key = :k"), {"o": op.id, "k": idempotency_key})).one_or_none()
+    if prior is not None:
+        if prior[1] != req_hash:
+            raise AgentRunError("idempotency_key_reuse",
+                                "key used with a different request", 422)
+        return {**(await _get(conn, prior[0])), "created": False}
+    task = (await conn.execute(text(
+        "SELECT t.agent_id::text, t.created_by::text, t.state, t.expires_at <= now(),"
+        " t.expires_at, a.name FROM tasks t JOIN agents a ON a.id = t.agent_id WHERE t.id ="
+        " CAST(:t AS uuid) FOR UPDATE OF t"), {"t": task_id})).one_or_none()
+    if task is None:
+        raise AgentRunError("task_not_found", status=404)
+    if (task[5] == RESERVED_AGENT) != (kind == "analyst"):
+        raise AgentRunError("task_not_found", status=404)  # analyst tasks are not agent tasks
+    if task[1] != op.id:
+        raise AgentRunError("not_task_owner",
+                            "only the operator who issued the task may start a run", 403)
+    if task[2] != "active" or task[3]:
+        raise AgentRunError("task_not_active", status=409)
+    live = (await conn.execute(text(
+        "SELECT id::text FROM agent_runs WHERE task_id = CAST(:t AS uuid) AND state IN"
+        " ('queued','awaiting_model','awaiting_tool','awaiting_approval')"),
+        {"t": task_id})).first()
+    if live is not None:
+        raise AgentRunError("run_already_active", f"run {live[0]} is still running", 409)
+    rid = (await conn.execute(text(
+        "INSERT INTO agent_runs (task_id, agent_id, created_by, idempotency_key, request_hash,"
+        " objective, state, provider, model, max_model_requests, max_tool_calls, deadline_at,"
+        " kind) VALUES (CAST(:t AS uuid), CAST(:a AS uuid), CAST(:o AS uuid), :k, :h, :ob,"
+        " 'queued', :p, :m, :mm, :mt, least(now() + make_interval(secs => :d), :te), :kind)"
+        " RETURNING id::text"),
+        {"t": task_id, "a": task[0], "o": op.id, "k": idempotency_key, "h": req_hash,
+         "ob": objective, "p": settings.agent_provider, "m": settings.agent_model,
+         "mm": mm, "mt": mt, "d": settings.agent_max_duration_s, "te": task[4],
+         "kind": kind})).scalar_one()
+    await add_step(conn, rid, "objective", "recorded",
+                   {"objective": objective}, {"role": "user", "content": objective})
+    await ledger.append(conn, [ledger.NewEvent(
+        "agent.run.created", "operator", op.id,
+        {"run_id": rid, "agent_id": task[0], "provider": settings.agent_provider,
+         "model": settings.agent_model, "objective_sha256": sha256_hex(objective),
+         "objective_chars": len(objective),
+         "kind": kind, "limits": {"max_model_requests": mm, "max_tool_calls": mt}},
+        task_id=task_id)])
+    return {**(await _get(conn, rid)), "created": True}
 
 
 async def add_step(conn: AsyncConnection, run_id: str, kind: str, status: str,
@@ -183,16 +200,18 @@ async def _get(conn: AsyncConnection, run_id: str) -> dict[str, Any]:
     return _row(r)
 
 
-async def get_run(db: Database, op: Operator, run_id: str) -> dict[str, Any]:
+async def get_run(db: Database, op: Operator, run_id: str, kind: str = "agent"
+                  ) -> dict[str, Any]:
     async with db.begin() as conn:
         run = await _get(conn, run_id)
-    if not can_read_all(op) and run["created_by"] != op.id:
+    if run["kind"] != kind or (not can_read_all(op) and run["created_by"] != op.id):
         raise AgentRunError("run_not_found", status=404)  # do not reveal other operators' runs
     return run
 
 
 async def list_runs(db: Database, op: Operator, limit: int = 50) -> list[dict[str, Any]]:
-    where = "" if can_read_all(op) else " WHERE r.created_by = CAST(:o AS uuid)"
+    where = " WHERE r.kind = 'agent'" + (
+        "" if can_read_all(op) else " AND r.created_by = CAST(:o AS uuid)")
     async with db.begin() as conn:
         rows = (await conn.execute(text(
             f"SELECT {_RUN_COLS}{_RUN_FROM}{where} ORDER BY r.created_at DESC LIMIT :l"),
@@ -200,8 +219,9 @@ async def list_runs(db: Database, op: Operator, limit: int = 50) -> list[dict[st
     return [_row(r) for r in rows]
 
 
-async def list_steps(db: Database, op: Operator, run_id: str) -> list[dict[str, Any]]:
-    await get_run(db, op, run_id)  # visibility check
+async def list_steps(db: Database, op: Operator, run_id: str, kind: str = "agent"
+                     ) -> list[dict[str, Any]]:
+    await get_run(db, op, run_id, kind)  # visibility check
     async with db.begin() as conn:
         rows = (await conn.execute(text(
             "SELECT seq, kind, status, payload, call_id::text, created_at, updated_at FROM"
@@ -211,12 +231,13 @@ async def list_steps(db: Database, op: Operator, run_id: str) -> list[dict[str, 
              "created_at": ledger.iso(r[5]), "updated_at": ledger.iso(r[6])} for r in rows]
 
 
-async def request_cancel(db: Database, op: Operator, run_id: str) -> dict[str, Any]:
+async def request_cancel(db: Database, op: Operator, run_id: str, kind: str = "agent"
+                         ) -> dict[str, Any]:
     """Ask a run to stop. A run not held by a worker ends here; otherwise the worker ends it
     before its next step. A tool call already in flight is not interrupted."""
     async with db.begin() as conn:
         run = await _get(conn, run_id)
-        if "admin" not in op.roles and run["created_by"] != op.id:
+        if run["kind"] != kind or ("admin" not in op.roles and run["created_by"] != op.id):
             raise AgentRunError("run_not_found", status=404)
         if run["terminal"]:
             raise AgentRunError("run_finished", f"run is {run['state']}", 409)

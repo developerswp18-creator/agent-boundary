@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     agent_concurrency: int = Field(default=4, gt=0, le=64)
     agent_poll_s: float = Field(default=1.0, gt=0, le=60)
     agent_lease_s: float = Field(default=45.0, gt=5, le=600)
+    # Security analyst (services/analyst.py): evidence results passed to the model per call.
+    analyst_max_tool_result_chars: int = Field(default=8000, gt=0, le=100_000)
     # Proxies (IPs or CIDRs) whose X-Forwarded-For is trusted for the client address.
     trusted_proxies: list[str] = Field(default_factory=list)
     alert_denial_threshold: int = Field(default=5, gt=0)
