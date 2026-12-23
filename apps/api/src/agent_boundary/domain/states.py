@@ -106,6 +106,41 @@ POLICY_TRANSITIONS: Mapping[PolicyState, frozenset[PolicyState]] = {
     PolicyState.ARCHIVED: frozenset({PolicyState.PUBLISHED}),
 }
 
+class AgentRunState(StrEnum):
+    """Agent run lifecycle (agent-runtime design section 3)."""
+
+    QUEUED = "queued"                        # created, waiting for a worker
+    AWAITING_MODEL = "awaiting_model"        # a worker is asking the model for the next step
+    AWAITING_TOOL = "awaiting_tool"          # a tool call is in flight through the gateway
+    AWAITING_APPROVAL = "awaiting_approval"  # suspended until a human decides
+    COMPLETED = "completed"                  # the model gave a final answer
+    DENIED = "denied"                        # the task can no longer authorize work
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"                      # run deadline or task expiry
+    FAILED = "failed"                        # provider or runtime error
+    OUTCOME_UNKNOWN = "outcome_unknown"      # a worker died while a tool call was in flight
+
+
+_AR = AgentRunState
+_AR_END = frozenset({_AR.DENIED, _AR.CANCELLED, _AR.EXPIRED, _AR.FAILED})
+AGENT_RUN_TRANSITIONS: Mapping[AgentRunState, frozenset[AgentRunState]] = {
+    _AR.QUEUED: frozenset({_AR.AWAITING_MODEL}) | _AR_END,
+    # Self-loops: another model turn, or the next pending tool call of the same reply.
+    _AR.AWAITING_MODEL: frozenset({_AR.AWAITING_MODEL, _AR.AWAITING_TOOL, _AR.COMPLETED,
+                                   _AR.QUEUED}) | _AR_END,
+    _AR.AWAITING_TOOL: frozenset({_AR.AWAITING_TOOL, _AR.AWAITING_MODEL, _AR.AWAITING_APPROVAL,
+                                  _AR.OUTCOME_UNKNOWN}) | _AR_END,
+    _AR.AWAITING_APPROVAL: frozenset({_AR.AWAITING_TOOL, _AR.AWAITING_MODEL}) | _AR_END,
+    _AR.COMPLETED: frozenset(),
+    _AR.DENIED: frozenset(),
+    _AR.CANCELLED: frozenset(),
+    _AR.EXPIRED: frozenset(),
+    _AR.FAILED: frozenset(),
+    _AR.OUTCOME_UNKNOWN: frozenset(),
+}
+AGENT_RUN_TERMINAL = frozenset(s for s, nxt in AGENT_RUN_TRANSITIONS.items() if not nxt)
+
+
 def transition(machine: str, table: Mapping[S, frozenset[S]], src: S, dst: S) -> S:
     """Return ``dst`` if the transition is allowed, else raise."""
     if dst not in table.get(src, frozenset()):

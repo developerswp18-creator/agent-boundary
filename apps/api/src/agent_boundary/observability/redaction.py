@@ -13,6 +13,8 @@ REDACTED = "[REDACTED]"
 PATTERNS = [
     re.compile(r"abt_[A-Za-z0-9_-]{20,}"),  # task tokens
     re.compile(r"abs_[A-Za-z0-9_-]{20,}"),  # operator session tokens
+    re.compile(r"gsk_[A-Za-z0-9]{20,}"),  # GroqCloud API keys
+    re.compile(r"sk-[A-Za-z0-9_-]{20,}"),  # OpenAI-style API keys
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{12,}"),
     re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)[^\s,;'\"]+"),
     re.compile(r"(postgres(?:ql)?(?:\+\w+)?://[^:/\s]+:)[^@\s]+(@)"),  # password in a URL
