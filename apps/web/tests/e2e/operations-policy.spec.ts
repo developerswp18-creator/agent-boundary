@@ -38,7 +38,7 @@ test("PS-08: the shared schema flags errors and changing modes preserves dirty t
   await expect(plain).toHaveValue(draft);
 });
 
-test("PS-08: compare real saved versions and show only the selected version’s server results", async ({ page }) => {
+async function createVersions(page: Page) {
   await login(page);
   const key = "ps08-" + randomUUID();
   const me = await page.request.get("/v1/auth/me");
@@ -53,13 +53,11 @@ test("PS-08: compare real saved versions and show only the selected version’s 
   };
   const original = await saveDraft("first");
   const selected = await saveDraft("second");
-  const add = await page.request.post(`/v1/policies/${selected.id}/tests`, {
-    headers, data: {
-      name: "read-case", expected_outcome: "deny",
-      input: { tool: "filesystem__read_file", arguments: { path: "/public/example.txt" } },
-    },
-  });
-  expect(add.status()).toBe(201);
+  return { key, original, selected, headers };
+}
+
+test("PS-08: compare saved versions without losing edits and clear stale server results", async ({ page }) => {
+  const { key, original, selected } = await createVersions(page);
   await page.goto("/app/policies");
   const choose = (v: number) => page.getByRole("button", { name: `Select ${key} version ${v}`, exact: true }).click();
   await choose(selected.version);
@@ -76,6 +74,33 @@ test("PS-08: compare real saved versions and show only the selected version’s 
   await page.getByRole("button", { name: "Validate and analyze" }).click();
   await expect(page.getByTestId("server-validation")).toContainText("Validation passed");
 
+  await checkAccessibility(page);
+  await choose(original.version);
+  await expect(page.getByTestId("server-validation")).toHaveCount(0);
+  await expect(diff).toHaveCount(0);
+  await page.getByRole("button", { name: "Run saved tests" }).click();
+  await expect(page.getByTestId("tests-status")).toContainText("Not tested");
+  await expect(input).toHaveValue(dirty);
+});
+
+test("PS-08: show a saved case’s expected and actual outcomes from the real evaluator", async ({ page }) => {
+  const { key, original, selected, headers } = await createVersions(page);
+  const add = await page.request.post(`/v1/policies/${selected.id}/tests`, {
+    headers, data: {
+      name: "read-case", expected_outcome: "deny",
+      input: { tool: "filesystem__read_file", arguments: { path: "/public/example.txt" } },
+    },
+  });
+  expect(add.status()).toBe(201);
+  await page.goto("/app/policies");
+  const choose = (v: number) => page.getByRole("button", { name: `Select ${key} version ${v}`, exact: true }).click();
+  await choose(selected.version);
+  const input = page.getByLabel("Policy document (JSON, schema 1)");
+  const dirty = JSON.stringify({ schema: 1, name: "local", rules: [] });
+  await input.fill(dirty);
+  const diff = page.getByTestId("policy-diff");
+  await page.getByLabel("Compare with another saved version").selectOption(original.id);
+  await expect(diff.locator(".monaco-diff-editor")).toBeVisible({ timeout: 20000 });
   const response = page.waitForResponse((r) =>
     r.url().endsWith(`/v1/policies/${selected.id}/run-tests`) && r.request().method() === "POST");
   await page.getByRole("button", { name: "Run saved tests" }).click();
