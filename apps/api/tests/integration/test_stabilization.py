@@ -129,7 +129,7 @@ async def test_role_permissions_doc_matches_declarations(stack):
     all_roles = {"admin", "approver", "auditor", "policy_author", "policy_publisher",
                  "task_issuer"}
     files = _permission_files()
-    assert set(files) == {"core", "operations", "evidence", "agent"}
+    assert set(files) == {"core", "operations", "evidence", "agent", "analyst"}
     documented: dict[str, set[str]] = {}
     where: dict[str, str] = {}
     for area, text in files.items():

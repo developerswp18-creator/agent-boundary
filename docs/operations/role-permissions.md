@@ -10,6 +10,7 @@ The route tables live in one file per router so that parallel work never edits t
 | [permissions/operations.md](permissions/operations.md) | `apps/api/src/agent_boundary/api/routers/operations.py` | Atiya |
 | [permissions/evidence.md](permissions/evidence.md) | `apps/api/src/agent_boundary/api/routers/evidence_read.py` | Gulshair |
 | [permissions/agent.md](permissions/agent.md) | `apps/api/src/agent_boundary/api/routers/agent.py` | Hamza |
+| [permissions/analyst.md](permissions/analyst.md) | `apps/api/src/agent_boundary/api/routers/analyst.py` | Hamza |
 
 The test `test_role_permissions_doc_matches_declarations` reads every file in `permissions/`, fails on a route listed twice, fails when a route is documented in the wrong area file, and fails when the tables and the code disagree.
 
