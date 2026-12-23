@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "gen": "node scripts/gen-capabilities.mjs",
+    "gen": "node scripts/gen-capabilities.mjs && node scripts/copy-monaco.mjs",
     "dev": "pnpm gen && next dev",
     "build": "pnpm gen && next build",
     "start": "next start",
@@ -12,10 +12,13 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@monaco-editor/react": "4.7.0",
     "@react-three/fiber": "^9.8.0",
     "@tanstack/react-query": "^5.100.0",
     "@xyflow/react": "^13.1.0",
     "elkjs": "^0.12.0",
+    "fflate": "^0.8.4",
+    "monaco-editor": "0.58.0",
     "next": "^16.5.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

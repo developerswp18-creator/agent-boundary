@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -24,3 +26,9 @@ jobs:
         run: python scripts/check_spec_traceability.py
       - name: Check that cited tests exist
         run: python scripts/check_cited_tests.py
+      - name: Check file ownership (docs/engineering/file-ownership.json)
+        run: |
+          python scripts/check_ownership.py --validate
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git fetch --no-tags origin develop
+          python scripts/check_ownership.py --branch "$BRANCH" --base origin/develop --head HEAD

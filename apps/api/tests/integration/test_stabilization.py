@@ -13,10 +13,11 @@ READ = {"path": "/public/README.txt"}
 WRITE = {"path": "/scratch/st.txt", "content": "x"}
 
 
-def _doc_text() -> str:
+def _permission_files() -> dict[str, str]:
     from pathlib import Path
 
-    return (Path(__file__).resolve().parents[4] / "docs/operations/role-permissions.md").read_text()
+    d = Path(__file__).resolve().parents[4] / "docs/operations/permissions"
+    return {p.stem: p.read_text() for p in sorted(d.glob("*.md"))}
 
 
 def _concrete(path: str) -> str:
@@ -117,25 +118,42 @@ async def test_approvals_carry_review_context(stack):
 
 
 async def test_role_permissions_doc_matches_declarations(stack):
-    """ST-03: docs/operations/role-permissions.md lists exactly the declared routes and roles."""
-    from agent_boundary.api.deps import route_declarations
+    """ST-03, P-6: docs/operations/permissions/*.md list exactly the declared routes and roles.
+
+    Each route is documented once, in the file of the router that declares it.
+    """
+    from agent_boundary.api import routes as core_routes
+    from agent_boundary.api.deps import _iter_routes, route_declarations
+    from agent_boundary.api.routers import ROUTERS
 
     all_roles = {"admin", "approver", "auditor", "policy_author", "policy_publisher",
                  "task_issuer"}
+    files = _permission_files()
+    assert set(files) == {"core", "operations", "evidence", "agent"}
     documented: dict[str, set[str]] = {}
-    for line in _doc_text().splitlines():
-        m = re.match(r"\| `([A-Z]+ [^`]+)` \| (.+) \|$", line)
-        if m:
-            cell = m.group(2).strip()
-            documented[m.group(1)] = (all_roles if cell == "all six roles" else
-                                      {"*"} if cell == "any signed-in operator" else
-                                      set(cell.split(",")))
+    where: dict[str, str] = {}
+    for area, text in files.items():
+        for line in text.splitlines():
+            m = re.match(r"\| `([A-Z]+ [^`]+)` \| (.+) \|$", line)
+            if m:
+                key, cell = m.group(1), m.group(2).strip()
+                assert key not in documented, f"{key} documented in {where.get(key)} and {area}"
+                where[key] = area
+                documented[key] = (all_roles if cell == "all six roles" else
+                                   {"*"} if cell == "any signed-in operator" else
+                                   set(cell.split(",")))
     declared: dict[str, set[str]] = {}
     for key, decl in route_declarations(stack.root.api).items():
         if decl in ("public", "MISSING") or key.split()[0] in ("HEAD", "OPTIONS"):
             continue
         declared[key] = {"*"} if decl == "any_operator" else set(decl.split(","))
     assert documented == declared
+    owner = {f"{m} {r.path}": "core" for r in _iter_routes(core_routes.router.routes)
+             for m in r.methods or ()}
+    for area, router in ROUTERS:
+        owner |= {f"{m} {r.path}": area for r in _iter_routes(router.routes) for m in r.methods or ()}
+    for key, area in where.items():
+        assert owner.get(key) == area, f"{key} is documented in {area}.md but declared in {owner.get(key)}"
 
 
 async def test_revoking_the_task_after_approval_prevents_the_write(stack):

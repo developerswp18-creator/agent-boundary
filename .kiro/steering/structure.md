@@ -4,7 +4,9 @@ inclusion: always
 
 # Repository Structure
 
-Monorepo. Directories below are the **target** layout. Create a directory only when it gets real content in the same change; do not commit empty scaffolding.
+Monorepo. Directories below are the Phase 001 **target** layout. Create a directory only when it gets real content in the same change; do not commit empty scaffolding. Exception: the parallel-development extension points (`apps/api/src/agent_boundary/api/routers/*.py`, `apps/web/src/features/*/nav.ts` and `*.css`) exist empty on purpose so each area owns its file before it has content.
+
+Actual layout differences (Phase 005.1): there is no `events/` package (events are written by `persistence/ledger.py` and streamed by `api/stream.py`), no `packages/contracts/` (shared web types are in `apps/web/src/lib/api.ts`; the policy schema is served by `GET /v1/policies/schema`), no `policies/` bundles (the active policy is a versioned document in the database), no Redis. Additional real directories: `apps/upstreams/` (fixture MCP servers), `packages/verifier/` (standalone `ab-verify`), `tools/` (live verification, harness agent), `apps/web/src/features/<area>/` (per-owner code and styles).
 
 ```
 agent-boundary/

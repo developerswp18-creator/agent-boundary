@@ -102,3 +102,6 @@ evidence-export/
 apps/web/src/lib/capabilities.generated.ts
 live-report*.md
 live-report*.json
+
+# Self-hosted Monaco, copied from node_modules by apps/web/scripts/copy-monaco.mjs
+apps/web/public/monaco/

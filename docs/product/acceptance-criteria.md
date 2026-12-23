@@ -2,7 +2,7 @@
 
 Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` reference these IDs and do not restate them.
 
-**Status of every criterion: not implemented, not verified.** A criterion becomes "verified" only when its test or live procedure has run and passed. Record that in the spec's `tasks.md`, not here.
+**This catalog does not record status.** A criterion becomes "verified" only when its test or live procedure has run and passed; that is recorded on the task line in the spec's `tasks.md`, with the CI run URL, and counted by `scripts/task_status.py`.
 
 ## Notation
 

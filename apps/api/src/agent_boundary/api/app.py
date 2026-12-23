@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from agent_boundary.api.routers import ROUTERS
 from agent_boundary.api.routes import router
 from agent_boundary.api.stream import EventHub
 from agent_boundary.config import Settings
@@ -133,6 +134,8 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     api.state.metrics_token = settings.metrics_token
     api.state.start_upstream = start_upstream
     api.include_router(router)
+    for _area, feature_router in ROUTERS:
+        api.include_router(feature_router)
 
     @api.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:

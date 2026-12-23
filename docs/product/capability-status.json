@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-18",
+  "updated": "2026-12-23",
   "evidence": "docs/security/implemented-controls.md",
   "modules": [
     {
       "id": "01",
       "name": "Universal AI Agent and MCP Gateway",
       "status": "backend verified",
-      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine. Registry UI pending."
+      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine, registry page. Only the harness client exists; no autonomous agent."
     },
     {
       "id": "02",
@@ -18,7 +18,7 @@
       "id": "03",
       "name": "Visual Policy Studio",
       "status": "in progress",
-      "note": "Versioned API and JSON editor. Visual composer not built."
+      "note": "Versioned API, JSON editor, visual composer, structural JSON Schema endpoint. Monaco editor UI pending."
     },
     {
       "id": "04",
@@ -48,7 +48,7 @@
       "id": "08",
       "name": "Real-Time Command Center",
       "status": "in progress",
-      "note": "Live stream, tasks, calls, alerts, topology, health."
+      "note": "Live stream, overview with time ranges, tasks, calls, approvals, topology, health. Charts and latency measurement pending."
     },
     {
       "id": "09",
@@ -60,7 +60,7 @@
       "id": "10",
       "name": "Execution Replay and Policy Time Machine",
       "status": "planned",
-      "note": "Decision re-evaluation endpoint exists. Replay not built."
+      "note": "Decision re-evaluation endpoint exists. Replay and policy comparison not built."
     },
     {
       "id": "11",

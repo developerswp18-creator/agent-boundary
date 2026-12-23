@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CAPABILITIES, CAPABILITIES_UPDATED } from "@/lib/capabilities.generated";
 import { SceneHost } from "@/components/scene/SceneHost";
+import "@/features/story/story.css";
 
 const BEATS = [
   {

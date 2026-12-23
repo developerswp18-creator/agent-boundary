@@ -3,7 +3,7 @@ name: web
 on:
   push:
     branches: [develop, "feat/**", "fix/**", "infra/**"]
-    paths: ["apps/web/**", "docs/product/capability-status.json", "tools/**", "infra/**", "apps/api/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "docs/product/capability-status.json", "docs/engineering/file-ownership.json", "tools/**", "infra/**", "apps/api/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml"]
   workflow_dispatch:
 
 permissions:
@@ -58,7 +58,7 @@ jobs:
           uv run python tools/seed_ui.py --credentials .docker-data/credentials.tsv
       - name: Start the web app
         run: |
-          (cd apps/web && API_URL=http://127.0.0.1:8000 nohup pnpm exec next start -p 3000 > ../../web.log 2>&1 &)
+          (cd apps/web && API_URL=http://127.0.0.1:8000 AB_DIAGNOSTICS=1 nohup pnpm exec next start -p 3000 > ../../web.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/login >/dev/null && break; sleep 1; done
       - name: End-to-end tests
         run: pnpm --filter @agent-boundary/web e2e

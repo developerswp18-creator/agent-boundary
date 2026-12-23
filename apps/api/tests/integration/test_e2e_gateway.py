@@ -206,8 +206,11 @@ async def test_budget_is_enforced_under_concurrency(stack):
         stack.settings.task_concurrency = 4
     ok = [r for r in results if "ok" in r]
     denied = [r["error"]["code"] for r in results if "error" in r]
-    assert len(ok) == 3 and len(stack.upstream_requests()) - before == 3
-    assert set(denied) <= {"budget_exhausted"} and len(denied) == 7
+    sent = len(stack.upstream_requests()) - before
+    # Diagnostics only: on failure, show every outcome so an intermittent result can be explained.
+    detail = f"ok={len(ok)} upstream={sent} errors={sorted(denied)}"
+    assert len(ok) == 3 and sent == 3, detail
+    assert set(denied) <= {"budget_exhausted"} and len(denied) == 7, detail
 
 
 async def test_per_task_concurrency_limit(stack):

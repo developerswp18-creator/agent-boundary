@@ -4,7 +4,16 @@ inclusion: always
 
 # Technology
 
-The stack below is **proposed, not installed**. Each component is adopted only when a spec needs it, after its compatibility is verified and the choice is recorded in an ADR (`docs/adr/`). Do not add dependencies speculatively.
+Parts of the stack below are installed; the rest is still a proposal. Each component is adopted only when a spec needs it, after its compatibility is verified and the choice is recorded in an ADR (`docs/adr/`) or in `docs/engineering/web-dependencies.md`. Do not add dependencies speculatively. Dependency manifests and lockfiles are changed only by the shared-infrastructure owner (see `docs/engineering/parallel-development.md`).
+
+## Installed (versions from `uv.lock` and `pnpm-lock.yaml`)
+
+- Backend: Python 3.12 (CI and container), FastAPI, Pydantic v2, SQLAlchemy 2 async with asyncpg, Alembic, PostgreSQL 16, the official MCP Python SDK 2.x, `cryptography` (Ed25519), `jcs` (RFC 8785), argon2-cffi, jsonschema, prometheus-client. Policy evaluation is an in-process deterministic evaluator (ADR 0003), not OPA. Event fan-out is PostgreSQL LISTEN/NOTIFY with Server-Sent Events, not Redis.
+- Frontend: Next.js 16, React 19, TypeScript 5.9, TanStack Query 5, React Flow (`@xyflow/react`) with elkjs, three with React Three Fiber, Monaco (`monaco-editor` 0.58.0 self-hosted, `@monaco-editor/react` 4.7.0), fflate. Styling is plain CSS with design tokens (no Tailwind, Radix or shadcn/ui). Charts are native SVG.
+- Testing: pytest, Hypothesis, Vitest, Playwright with axe.
+- Not installed: Redis, OPA/Rego, Celery, Keycloak, Tailwind, Radix, shadcn/ui, Zustand, ECharts, D3, GSAP, Lenis, OpenTelemetry, S3 storage.
+
+The baseline and proposal sections below are kept as the historical record of Phase 001.
 
 ## Verified environment baseline (Phase 001, sandbox)
 
