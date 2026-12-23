@@ -63,5 +63,6 @@ test("roles without analyst access do not see it", async ({ page }) => {
 test("an unknown investigation shows a not-found error", async ({ page }) => {
   await login(page, "auditor");
   await page.goto("/app/investigations/00000000-0000-0000-0000-000000000000");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator(".empty.err[role=alert]")).toBeVisible();
+  await expect(page.locator(".empty.err[role=alert]")).toContainText("investigation_not_found");
 });
