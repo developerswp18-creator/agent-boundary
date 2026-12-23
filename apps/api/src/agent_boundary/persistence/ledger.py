@@ -57,6 +57,16 @@ async def append(
 ) -> list[StoredEvent]:
     if not events:
         return []
+    from agent_boundary.observability import tracing
+
+    with tracing.span("ledger.append", child_only=True,
+                      **{"ab.events": len(events), "ab.event_type": events[0].type}):
+        return await _append(conn, events, clock)
+
+
+async def _append(
+    conn: AsyncConnection, events: Sequence[NewEvent], clock: Clock
+) -> list[StoredEvent]:
     row = (
         await conn.execute(
             text("SELECT ledger_id::text, last_seq, last_hash FROM ledger_state FOR UPDATE")

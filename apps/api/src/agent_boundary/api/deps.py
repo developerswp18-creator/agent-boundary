@@ -10,9 +10,10 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from fastapi import HTTPException, Request
+from opentelemetry import trace
 
 from agent_boundary.config import Settings
-from agent_boundary.observability import metrics
+from agent_boundary.observability import metrics, tracing
 from agent_boundary.persistence.db import Database
 from agent_boundary.services import operators, security
 from agent_boundary.services.operators import Operator
@@ -40,16 +41,26 @@ def authz(*roles: str, any_operator: bool = False) -> Callable[..., Any]:
         raise ValueError("declare roles or any_operator=True")
 
     async def dependency(request: Request) -> Operator:
+        with tracing.span("authz.operator", **{"ab.method": request.method}) as sp:
+            op = await _check(request)
+            tracing.set_attrs(sp, **{"ab.outcome": "allowed"})
+            return op
+
+    async def _check(request: Request) -> Operator:
+        sp = trace.get_current_span()
         db: Database = request.app.state.db
         op = await operators.session_operator(db, request.cookies.get(SESSION_COOKIE))
         if op is None:
             metrics.AUTH_FAILURES.labels("operator_session").inc()
+            tracing.fail(sp, "unauthenticated")
             raise HTTPException(401, {"code": "unauthenticated"})
         if request.method in UNSAFE and not security.csrf_valid(
             request.app.state.csrf_secret, op.session_digest, request.headers.get("x-csrf-token")
         ):
+            tracing.fail(sp, "csrf_invalid")
             raise HTTPException(403, {"code": "csrf_invalid"})
         if not any_operator and not (op.roles & set(roles)):
+            tracing.fail(sp, "forbidden")
             raise HTTPException(403, {"code": "forbidden", "required_any_of": sorted(roles)})
         request.state.operator = op
         return op
