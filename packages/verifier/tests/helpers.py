@@ -32,7 +32,7 @@ def canonical_or_exact(value: Any) -> bytes:
     try:
         return jcs.canonicalize(value)
     except ValueError:
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
 def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey | None = None,
@@ -62,10 +62,12 @@ def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey 
     return {"events": events, "cps": cps, "keys": {kid: {"public_key": pub_hex(key)}}, "key": key}
 
 
-def write(tmp: Path, parts: dict, contiguous: bool = True, name: str = "bundle") -> Path:
+def write(tmp: Path, parts: dict, contiguous: bool = True, name: str = "bundle",
+          ensure_ascii: bool = True) -> Path:
     d = tmp / name
     d.mkdir(parents=True, exist_ok=True)
-    ev = "".join(json.dumps(e, sort_keys=True) + "\n" for e in parts["events"]).encode()
+    ev = "".join(json.dumps(e, sort_keys=True, ensure_ascii=ensure_ascii) + "\n"
+                 for e in parts["events"]).encode()
     cp = "".join(json.dumps(c, sort_keys=True) + "\n" for c in parts["cps"]).encode()
     ks = json.dumps(parts["keys"], sort_keys=True).encode()
     (d / "events.jsonl").write_bytes(ev)

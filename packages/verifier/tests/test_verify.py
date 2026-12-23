@@ -248,3 +248,128 @@ def test_unrepresentable_checkpoint_field_fails_the_signature_check(tmp_path):
 def test_canonical_json_writes_every_integer_up_to_2_53_exactly(value):
     # The verifier skips the library check for these magnitudes; this pins that assumption.
     assert jcs.canonicalize(value) == str(value).encode()
+
+
+# ---- cross-language discrepancies (T-EV-21) ------------------------------------------------------
+# Inputs a verifier must answer with a report or a clean exit 2, never a traceback.
+
+
+def test_exporter_line_separators_inside_strings_still_verify(tmp_path):
+    # The exporter writes ensure_ascii=False, so these characters appear raw inside strings.
+    parts = build(payloads={4: {"s": "a\u2028b\u2029c\u0085d"}})
+    rep = verify_bundle(write(tmp_path, parts, ensure_ascii=False))
+    assert rep.ok, rep.first_failure
+
+
+def test_manifest_files_that_is_not_an_object_counts_as_no_hashes(tmp_path):
+    d = write(tmp_path, build())
+    m = json.loads((d / "manifest.json").read_text())
+    m["files"] = []
+    (d / "manifest.json").write_text(json.dumps(m))
+    rep = verify_bundle(d)
+    assert not rep.ok
+    assert rep.first_failure.as_dict() == {"seq": None,
+                                           "reason": "manifest hash mismatch for events.jsonl"}
+
+
+def test_key_entry_that_is_not_an_object_is_an_unknown_key(tmp_path):
+    parts = build()
+    parts["keys"]["k1"] = "not an object"
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.as_dict() == {"seq": 5,
+                                                          "reason": "checkpoint key unknown"}
+
+
+def test_first_envelope_that_is_not_an_object_is_reported(tmp_path):
+    parts = build()
+    parts["events"][0]["envelope"] = [1, 2]
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok
+    assert rep.first_failure.as_dict() == {"seq": None, "reason": "malformed event row"}
+    assert any("does not start at genesis" in w for w in rep.warnings)
+
+
+@pytest.mark.parametrize("payload", [{"s": "\ud800"}, {"\udc00": 1}])
+def test_lone_surrogate_in_an_envelope_fails_at_its_sequence(tmp_path, payload):
+    rep = verify_bundle(write(tmp_path, build(payloads={4: payload})))
+    assert not rep.ok
+    assert rep.first_failure.as_dict() == {"seq": 4,
+                                           "reason": "string not representable in canonical JSON"}
+
+
+def test_lone_surrogate_in_the_ledger_id_is_malformed(tmp_path, capsys):
+    d = write(tmp_path, build())
+    m = json.loads((d / "manifest.json").read_text())
+    m["ledger_id"] = "\ud800" + m["ledger_id"]
+    (d / "manifest.json").write_text(json.dumps(m))
+    with pytest.raises(BundleFormatError, match=r"manifest\.ledger_id is not valid Unicode"):
+        verify_bundle(d)
+    assert main([str(d)]) == 2
+
+
+def test_boolean_sequence_number_is_a_malformed_row(tmp_path):
+    parts = build()
+    parts["events"][0]["envelope"]["seq"] = True
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok
+    assert rep.first_failure.as_dict() == {"seq": None, "reason": "malformed event row"}
+
+
+def test_boolean_checkpoint_sequence_is_an_unknown_key(tmp_path):
+    parts = build()
+    parts["cps"][0]["body"]["seq_through"] = True
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok
+    assert rep.first_failure.as_dict() == {"seq": None, "reason": "checkpoint key unknown"}
+
+
+def _nested(levels: int) -> list:
+    value: list = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
+def test_nesting_up_to_128_levels_verifies(tmp_path):
+    # row (1) > envelope (2) > payload (3) > 125 lists = 128 levels
+    rep = verify_bundle(write(tmp_path, build(payloads={4: {"d": _nested(125)}})))
+    assert rep.ok, rep.first_failure
+
+
+@pytest.mark.parametrize("levels", [126, 5000])
+def test_deeper_nesting_is_malformed_without_a_recursion_error(tmp_path, levels):
+    d = write(tmp_path, build(payloads={4: {"d": []}}))
+    ev = d / "events.jsonl"
+    ev.write_text(ev.read_text().replace('"d": []', '"d": ' + "[" * levels + "]" * levels, 1))
+    with pytest.raises(BundleFormatError, match=r"events\.jsonl line 4: nesting deeper than 128"):
+        verify_bundle(d)
+
+
+def test_deeply_nested_manifest_is_malformed(tmp_path):
+    d = write(tmp_path, build())
+    (d / "manifest.json").write_text('{"x": ' + "[" * 200 + "]" * 200 + "}")
+    with pytest.raises(BundleFormatError, match="invalid JSON: nesting deeper than 128"):
+        verify_bundle(d)
+
+
+def test_duplicate_archive_entry_is_rejected(tmp_path):
+    import warnings
+    import zipfile
+
+    z = zip_dir(write(tmp_path, build()))
+    with warnings.catch_warnings(), zipfile.ZipFile(z, "a") as zf:
+        warnings.simplefilter("ignore")
+        zf.writestr("events.jsonl", b"{}\n")
+    with pytest.raises(BundleFormatError, match=r"duplicate entry 'events\.jsonl'"):
+        verify_bundle(z)
+
+
+def test_bzip2_archives_still_verify(tmp_path):
+    import zipfile
+
+    d = write(tmp_path, build())
+    z = tmp_path / "bzip2.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_BZIP2) as zf:
+        for p in sorted(d.iterdir()):
+            zf.write(p, p.name)
+    assert verify_bundle(z).ok
