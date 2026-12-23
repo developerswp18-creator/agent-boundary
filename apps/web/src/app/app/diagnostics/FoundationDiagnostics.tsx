@@ -12,6 +12,7 @@ import { JsonDiffEditor, JsonEditor } from "@/components/monaco";
 import { ErrorBox, Loading } from "@/components/ui";
 
 const SAMPLE = JSON.stringify({ schema: 1, name: "diagnostics", rules: [{ id: "R1", effect: "deny", tools: ["*"], extra_field: true }] }, null, 2);
+const VALID = JSON.stringify({ schema: 1, name: "ok", rules: [] }, null, 2);
 const DIFF_A = JSON.stringify({ schema: 1, name: "v1", rules: [] }, null, 2);
 const DIFF_B = JSON.stringify({ schema: 1, name: "v2", rules: [{ id: "R1", effect: "deny", tools: ["*"] }] }, null, 2);
 
@@ -60,6 +61,10 @@ export function FoundationDiagnostics() {
       {schema.isLoading ? <Loading what="policy schema" /> : schema.error ? <ErrorBox error={schema.error} /> : (
         <>
           <JsonEditor path="inmemory://diagnostics/policy.json" value={text} onChange={setText} schema={binding} ariaLabel="Diagnostics policy document" height="14rem" onMarkers={setMarkers} />
+          <div className="row" style={{ marginTop: "0.5rem" }}>
+            <button onClick={() => setText(VALID)}>Load a valid document</button>
+            <span className="muted">Characters in editor: <span data-testid="monaco-length">{text.length}</span></span>
+          </div>
           <p role="status" data-testid="monaco-markers-count">{markers === null ? "Waiting for validation" : `${markers.length} marker(s)`}</p>
           <ul data-testid="monaco-markers">{(markers ?? []).map((m, i) => <li key={i}>line {m.startLineNumber}: {m.message}</li>)}</ul>
         </>

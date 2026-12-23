@@ -48,13 +48,16 @@ test("Monaco loads from this origin, validates against the server schema, and th
   // The sample has an unknown rule property; the schema must flag it through the JSON worker.
   await expect(page.getByTestId("monaco-markers")).toContainText(/extra_field/i, { timeout: 30_000 });
   await expect(page.getByTestId("monaco-diff").locator(".monaco-diff-editor")).toBeVisible({ timeout: 30_000 });
-  // Edit the document: removing the unknown property clears the schema marker.
-  const editor = page.locator(".monaco-editor").first();
-  await editor.click();
-  await page.keyboard.press("ControlOrMeta+A");
-  // insertText bypasses Monaco's bracket and quote auto-closing, so the document is exactly this.
-  await page.keyboard.insertText('{"schema": 1, "name": "ok", "rules": []}');
+  // A controlled value update reaches the editor and clears the schema marker.
+  await page.getByRole("button", { name: "Load a valid document" }).click();
   await expect(page.getByTestId("monaco-markers-count"), await page.getByTestId("monaco-markers").innerText()).toHaveText("0 marker(s)", { timeout: 30_000 });
+  // Keyboard edits flow back through onChange and are validated: replacing everything with "["
+  // gives "[]" (Monaco closes the bracket), which the schema rejects because a policy is an object.
+  await page.locator(".monaco-editor").first().click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("[");
+  await expect(page.getByTestId("monaco-length")).toHaveText("2");
+  await expect(page.getByTestId("monaco-markers")).toContainText(/object/i, { timeout: 30_000 });
   const csp = await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
   violations.push(...csp);
   console.log(`MONACO requests=${monacoRequests.length} workers=${JSON.stringify(workerUrls)} csp=${JSON.stringify(violations)} errors=${JSON.stringify(errors.slice(0, 5))}`);
