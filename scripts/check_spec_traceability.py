@@ -18,7 +18,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PREFIXES = "E2E|GW|AZ|PS|GR|HA|CC|EV|LN|IS|VL|RP|AN|NR|NF|ST"
+PREFIXES = "E2E|GW|AZ|PS|GR|HA|CC|EV|LN|IS|VL|RP|AN|NR|NF|ST|AG"
 ID_RE = re.compile(rf"(?<![A-Za-z]-)\b(?:{PREFIXES})-\d{{2}}\b")
 RANGE_RE = re.compile(
     rf"(?<![A-Za-z]-)\b({PREFIXES})-(\d{{2}})\s*\.\.\s*(?:{PREFIXES}-)?(\d{{2}})\b"

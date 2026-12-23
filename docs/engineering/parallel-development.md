@@ -101,7 +101,7 @@ const binding: JsonSchemaBinding = { uri: "urn:agent-boundary:policy-document:v1
 
 | Sequence | Rule |
 |----------|------|
-| Alembic migrations | Only Hamza creates them; next is `0003` |
+| Alembic migrations | Only Hamza creates them; next is `0005` |
 | ADRs | `0006` Gulshair (external checkpoint anchoring, T-EV-23); `0007` Hamza (agent runtime); `0008` and `0009` Hamza; `0010` and `0011` Atiya; `0012` story |
 | Spec directories | New ones are created by their area owner: `.kiro/specs/replay/`, `.kiro/specs/verification-lab/` (Gulshair); others Hamza |
 | Nav orders | Operations 10 to 79 and 90 to 99, evidence 80 to 89, agent 100 and up |
@@ -109,7 +109,7 @@ const binding: JsonSchemaBinding = { uri: "urn:agent-boundary:policy-document:v1
 
 ## 11. Environment variables (P-10)
 
-No feature in this phase needs a new environment variable or secret. `AB_DIAGNOSTICS=1` on the web server enables `/app/diagnostics` (CI only; never needed locally). Model provider credentials for the agent runtime are a later decision; they will be named here and read only from the environment, never committed.
+No feature in this phase needs a new environment variable or secret. `AB_DIAGNOSTICS=1` on the web server enables `/app/diagnostics` (CI only; never needed locally). The agent runtime (phase 005.3) reads `AB_AGENT_*` variables, listed in [agent-runtime.md](agent-runtime.md) section 2; it is off unless `AB_AGENT_ENABLED=true`. The provider key (`AB_AGENT_API_KEY` or `AB_AGENT_API_KEY_FILE`) is read only from the server environment and never committed.
 
 ## 12. Diagnostics page
 
@@ -117,4 +117,4 @@ No feature in this phase needs a new environment variable or secret. `AB_DIAGNOS
 
 ## 13. Not available yet
 
-Agent runtime routes and pages; time-series metrics; replay, checkpoint and event-range read routes; key rotation (needs an `ab-admin` subcommand, Hamza; `signing_keys.retired_at` already exists, so no migration is expected); a TypeScript RFC 8785 canonicalizer; CODEOWNERS (needs the teammates' GitHub handles); branch protection (repository setting).
+Time-series metrics; replay, checkpoint and event-range read routes; key rotation (needs an `ab-admin` subcommand, Hamza; `signing_keys.retired_at` already exists, so no migration is expected); a TypeScript RFC 8785 canonicalizer; CODEOWNERS (needs the teammates' GitHub handles); branch protection (repository setting).
