@@ -210,3 +210,31 @@ def test_session_secret_is_created_once_and_private(project):
     project.compose("restart", "api")
     project.compose("up", "--wait", "api")
     assert project.read("/data/session.secret") == first
+
+
+def test_evidence_role_is_provisioned_read_only(project):
+    """Phase 005.4: the migrate service creates the ab_evidence password once in the data
+    volume and enables its login; the role can read evidence tables only, and cannot write."""
+    mode = project.compose("exec", "-T", "api", "stat", "-c", "%a",
+                           "/data/evidence-db.secret").stdout.strip()
+    assert mode == "600"
+    pw = project.read("/data/evidence-db.secret").strip()
+    project.secrets.append(pw)
+    url = f"postgresql://ab_evidence:{pw}@127.0.0.1:5432/ab"
+
+    def psql(sql: str) -> subprocess.CompletedProcess[str]:
+        return project.compose("exec", "-T", "postgres", "psql", url, "-v", "ON_ERROR_STOP=1",
+                               "-Atc", sql, check=False)
+
+    ok = psql("select count(*) >= 0 from events")
+    assert ok.returncode == 0 and ok.stdout.strip() == "t", project.scrub(ok.stderr)
+    for table in ("operators", "operator_sessions", "task_tokens", "signing_keys",
+                  "idempotency_keys", "upstreams"):
+        r = psql(f"select 1 from {table} limit 1")  # noqa: S608 - fixed table names
+        assert r.returncode != 0 and "permission denied" in r.stderr, table
+    r = psql("insert into alerts (rule, severity, message, dedupe_key) values"
+             " ('x', 'info', 'x', 'evidence-role-write-test')")
+    assert r.returncode != 0 and "permission denied" in r.stderr
+    # A restart keeps the same password (the file is created once).
+    project.compose("up", "--wait", "migrate", check=False)
+    assert project.read("/data/evidence-db.secret").strip() == pw

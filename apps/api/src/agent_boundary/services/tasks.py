@@ -79,35 +79,51 @@ async def create_task(
             {"a": agent_id})).scalar_one_or_none()
         if agent is None:
             raise TaskError("agent_not_found", status=404)
-        ghash = hashlib.sha256(canonical_bytes(grant)).hexdigest()
-        gid = (await conn.execute(
-            text("INSERT INTO grants (grant_doc, grant_hash) VALUES (CAST(:g AS jsonb), :h)"
-                 " RETURNING id::text"), {"g": json.dumps(grant), "h": ghash})).scalar_one()
-        row = (await conn.execute(
-            text("INSERT INTO tasks (agent_id, objective, state, grant_id, budget, created_by,"
-                 " expires_at) VALUES (CAST(:a AS uuid), :ob, 'active', CAST(:g AS uuid), :b,"
-                 " CAST(:o AS uuid), now() + make_interval(secs => :ttl)) RETURNING id::text,"
-                 " expires_at"),
-            {"a": agent_id, "ob": objective[:2000], "g": gid, "b": grant["budget"]["max_calls"],
-             "o": operator_id, "ttl": grant["ttl_seconds"]})).one()
+        if agent == RESERVED_AGENT:
+            raise TaskError("agent_reserved", "this agent identity is used by the security"
+                            " analyst only", 422)
+        resp = await insert_task(conn, operator_id, agent_id, agent, objective, grant, pol.id)
         token = security.new_token(security.TASK_TOKEN_PREFIX)
         await conn.execute(
-            text("INSERT INTO task_tokens (task_id, token_hash, expires_at) VALUES"
-                 " (CAST(:t AS uuid), :h, CAST(:e AS timestamptz) + interval '1 day')"),
-            {"t": row[0], "h": security.token_digest(token), "e": row[1]})
-        expires_iso = ledger.iso(row[1])
-        resp = {"task_id": row[0], "expires_at": expires_iso, "grant_hash": ghash,
-                "policy_version_id": pol.id}
+            text("INSERT INTO task_tokens (task_id, token_hash, expires_at) SELECT id, :h,"
+                 " expires_at + interval '1 day' FROM tasks WHERE id = CAST(:t AS uuid)"),
+            {"t": resp["task_id"], "h": security.token_digest(token)})
         await conn.execute(
             text("INSERT INTO idempotency_keys (operator_id, key, request_hash, response)"
                  " VALUES (CAST(:o AS uuid), :k, :r, CAST(:resp AS jsonb))"),
             {"o": operator_id, "k": idempotency_key, "r": req_hash, "resp": json.dumps(resp)})
-        await ledger.append(conn, [ledger.NewEvent(
-            "task.created", "operator", operator_id,
-            {"agent_id": agent_id, "agent": agent, "grant_hash": ghash, "budget":
-             grant["budget"]["max_calls"], "expires_at": expires_iso, "policy_version_id": pol.id,
-             "tools": sorted(grant["tools"])}, task_id=row[0])])
     return {**resp, "token": token, "token_already_issued": False}
+
+
+# The security analyst's agent identity (services/analyst.py). Ordinary task issuance refuses it.
+RESERVED_AGENT = "ab-security-analyst"
+
+
+async def insert_task(conn: AsyncConnection, operator_id: str, agent_id: str, agent: str,
+                      objective: str, grant: dict[str, Any], policy_version_id: str
+                      ) -> dict[str, Any]:
+    """Insert a validated, ceiling-checked grant and its task, and record ``task.created``.
+    No token is minted here."""
+    ghash = hashlib.sha256(canonical_bytes(grant)).hexdigest()
+    gid = (await conn.execute(
+        text("INSERT INTO grants (grant_doc, grant_hash) VALUES (CAST(:g AS jsonb), :h)"
+             " RETURNING id::text"), {"g": json.dumps(grant), "h": ghash})).scalar_one()
+    row = (await conn.execute(
+        text("INSERT INTO tasks (agent_id, objective, state, grant_id, budget, created_by,"
+             " expires_at) VALUES (CAST(:a AS uuid), :ob, 'active', CAST(:g AS uuid), :b,"
+             " CAST(:o AS uuid), now() + make_interval(secs => :ttl)) RETURNING id::text,"
+             " expires_at"),
+        {"a": agent_id, "ob": objective[:2000], "g": gid, "b": grant["budget"]["max_calls"],
+         "o": operator_id, "ttl": grant["ttl_seconds"]})).one()
+    expires_iso = ledger.iso(row[1])
+    await ledger.append(conn, [ledger.NewEvent(
+        "task.created", "operator", operator_id,
+        {"agent_id": agent_id, "agent": agent, "grant_hash": ghash, "budget":
+         grant["budget"]["max_calls"], "expires_at": expires_iso,
+         "policy_version_id": policy_version_id, "tools": sorted(grant["tools"])},
+        task_id=row[0])])
+    return {"task_id": row[0], "expires_at": expires_iso, "grant_hash": ghash,
+            "policy_version_id": policy_version_id}
 
 
 async def authenticate_token(db: Database, token: str | None) -> TaskContext | None:

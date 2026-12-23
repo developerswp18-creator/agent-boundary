@@ -63,5 +63,6 @@ test("read-only roles see the agent area without start or cancel controls", asyn
 test("an unknown run id shows a not-found error, not a blank page", async ({ page }) => {
   await login(page, "auditor");
   await page.goto("/app/agent-runs/00000000-0000-0000-0000-000000000000");
-  await expect(page.getByRole("alert")).toBeVisible();
+  // Next's route announcer also has role=alert; target the error box itself.
+  await expect(page.locator(".empty.err[role=alert]")).toContainText("run_not_found");
 });

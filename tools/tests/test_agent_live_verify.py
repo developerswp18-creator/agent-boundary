@@ -65,7 +65,7 @@ async def test_no_active_policy_blocks():
 async def test_total_budget_skips_further_runs():
     v, op = verifier(config())
     assert await v.preflight() is True
-    v.model_requests = 22
+    v.model_requests = 40
     assert await v.run("read", "objective") is None
     assert v.report.steps[-1].status is Status.SKIPPED
     assert ("POST", "/v1/agent-runs") not in op.calls

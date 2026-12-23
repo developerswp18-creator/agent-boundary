@@ -38,6 +38,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from agent_boundary.agent import tools as tool_mod
 from agent_boundary.agent.provider import ModelReply, Provider, ProviderError
+from agent_boundary.analyst import profile as analyst_profile
+from agent_boundary.analyst.citations import Retrieved
 from agent_boundary.config import Settings
 from agent_boundary.domain.binding import args_hash
 from agent_boundary.domain.states import AGENT_RUN_TRANSITIONS, AgentRunState, transition
@@ -186,11 +188,6 @@ class AgentService:
             raise
         except Exception:
             log.exception("agent run %s failed unexpectedly", run_id)
-            with contextlib.suppress(Exception):
-                run = await self._load(run_id)
-                if not _terminal(run["state"]):
-                    dst = S.OUTCOME_UNKNOWN if run["state"] == S.AWAITING_TOOL else S.FAILED
-                    await self._finish(run, dst, "runtime_error")
 
     async def drive(self, run_id: str) -> None:
         stop_beat = asyncio.Event()
@@ -224,6 +221,17 @@ class AgentService:
                 elif run["state"] == S.AWAITING_TOOL:
                     if await self._tool_step(run, tools, token):
                         return  # suspended for approval
+        except (LeaseLostError, asyncio.CancelledError):
+            raise
+        except Exception:
+            # End the run while this worker still holds the lease; after the release below no
+            # worker would pick it up again. A tool call that may have been sent is not guessed.
+            with contextlib.suppress(Exception):
+                run = await self._load(run_id)
+                if not _terminal(run["state"]):
+                    dst = S.OUTCOME_UNKNOWN if run["state"] == S.AWAITING_TOOL else S.FAILED
+                    await self._finish(run, dst, "runtime_error")
+            raise
         finally:
             stop_beat.set()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -268,14 +276,19 @@ class AgentService:
                 "SELECT r.id::text, r.task_id::text, r.agent_id::text, r.state, r.objective,"
                 " r.model_requests, r.max_model_requests, r.tool_calls, r.max_tool_calls,"
                 " r.cancel_requested, r.deadline_at <= now(), r.approval_id::text,"
-                " r.token_id::text, t.state, t.expires_at <= now(), r.lease_owner FROM"
-                " agent_runs r JOIN tasks t ON t.id = r.task_id WHERE r.id = CAST(:r AS uuid)"),
+                " r.token_id::text, t.state, t.expires_at <= now(), r.lease_owner, r.kind,"
+                " i.id::text, i.scope_task_id::text, i.through_seq, i.target_kind,"
+                " i.target_id::text FROM agent_runs r JOIN tasks t ON t.id = r.task_id LEFT JOIN"
+                " investigations i ON i.run_id = r.id WHERE r.id = CAST(:r AS uuid)"),
                 {"r": run_id})).one()
         return {"id": r[0], "task_id": r[1], "agent_id": r[2], "state": S(r[3]),
                 "objective": r[4], "model_requests": r[5], "max_model_requests": r[6],
                 "tool_calls": r[7], "max_tool_calls": r[8], "cancel_requested": r[9],
                 "past_deadline": r[10], "approval_id": r[11], "token_id": r[12],
-                "task_state": r[13], "task_expired": r[14], "lease_owner": r[15]}
+                "task_state": r[13], "task_expired": r[14], "lease_owner": r[15], "kind": r[16],
+                "scope": None if r[17] is None else {
+                    "investigation_id": r[17], "scope_task_id": r[18], "through_seq": int(r[19]),
+                    "target_kind": r[20], "target_id": r[21]}}
 
     async def _update(self, conn: AsyncConnection, run: dict[str, Any], dst: AgentRunState,
                       **cols: Any) -> None:
@@ -362,15 +375,23 @@ class AgentService:
             log.exception("agent run %s could not list tools", run["id"])
             await self._finish(run, S.FAILED, "gateway_unreachable")
             return None
-        return tool_mod.from_mcp(listed)
+        tools = tool_mod.from_mcp(listed)
+        if run["kind"] == "analyst":
+            if run["scope"] is None:
+                await self._finish(run, S.FAILED, "investigation_missing")
+                return None
+            tools = analyst_profile.model_tools(tools)
+        return tools
 
     # ---- model step -----------------------------------------------------------------------
-    async def _messages(self, run_id: str, limit_reached: bool) -> list[dict[str, Any]]:
+    async def _messages(self, run: dict[str, Any], limit_reached: bool) -> list[dict[str, Any]]:
         async with self.db.begin() as conn:
             rows = (await conn.execute(text(
                 "SELECT message FROM agent_run_steps WHERE run_id = CAST(:r AS uuid) AND message"
-                " IS NOT NULL ORDER BY seq"), {"r": run_id})).all()
-        msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + [r[0] for r in rows]
+                " IS NOT NULL ORDER BY seq"), {"r": run["id"]})).all()
+        prompt = (analyst_profile.system_prompt(run["scope"]) if run["kind"] == "analyst"
+                  else SYSTEM_PROMPT)
+        msgs = [{"role": "system", "content": prompt}] + [r[0] for r in rows]
         if limit_reached:
             msgs.append({"role": "system", "content": LIMIT_NOTE})
         return msgs
@@ -380,7 +401,7 @@ class AgentService:
             await self._finish(run, S.FAILED, "model_request_budget_exhausted")
             return
         limit_reached = run["tool_calls"] >= run["max_tool_calls"]
-        messages = await self._messages(run["id"], limit_reached and bool(tools))
+        messages = await self._messages(run, limit_reached and bool(tools))
         # At the limit the tools stay defined (the history refers to them) but
         # tool_choice="none" asks for a text answer; any call in the reply is dropped.
         offered = tool_mod.to_model(tools) if tools else None
@@ -451,6 +472,8 @@ class AgentService:
                 except tool_mod.ArgumentError as exc:
                     await _reject(conn, run, c, exc.code, exc.where)
                     continue
+                if run["kind"] == "analyst":
+                    args = analyst_profile.prepare_args(run["scope"], args)
                 await add_step(conn, run["id"], "tool", "pending", {
                     "tool": c.name, "arguments": args, "args_sha256": args_hash(args),
                     "tool_call_id": c.id})
@@ -460,6 +483,9 @@ class AgentService:
                                    model_requests=run["model_requests"] + 1, **usage_sql)
             else:
                 answer = visible or "(empty answer)"
+                if run["kind"] == "analyst":
+                    answer = (await analyst_profile.finalize(
+                        conn, run, redact(reply.content or "")[:32000]))[:8000]
                 await self._update(conn, run, S.COMPLETED,
                                    model_requests=run["model_requests"] + 1, final_answer=answer,
                                    code=None, **usage_sql)
@@ -549,11 +575,15 @@ class AgentService:
                     {"run_id": run["id"], "approval_id": aid, "tool": p["tool"]},
                     task_id=run["task_id"])])
                 return True
-            content = (tool_mod.result_for_model(body, self.settings.agent_max_tool_result_chars)
+            limit = (self.settings.analyst_max_tool_result_chars if run["kind"] == "analyst"
+                     else self.settings.agent_max_tool_result_chars)
+            content = (tool_mod.result_for_model(body, limit)
                        if not err else json.dumps({"error": code,
                                                    "message": MESSAGES.get(code or "", "")}))
+            extra = ({"retrieved": Retrieved.scan(content)}
+                     if run["kind"] == "analyst" and not err else {})
             await _close_tool(conn, run["id"], seq, "error" if err else "ok",
-                              {**p, **outcome}, content=content, call_id=call_id)
+                              {**p, **outcome, **extra}, content=content, call_id=call_id)
             if code in END_CODES:
                 dst, end_code = END_CODES[code]
                 await self._update(conn, run, dst, code=end_code)

@@ -101,15 +101,15 @@ const binding: JsonSchemaBinding = { uri: "urn:agent-boundary:policy-document:v1
 
 | Sequence | Rule |
 |----------|------|
-| Alembic migrations | Only Hamza creates them; next is `0005` |
-| ADRs | `0006` Gulshair (external checkpoint anchoring, T-EV-23); `0007` Hamza (agent runtime); `0008` and `0009` Hamza; `0010` and `0011` Atiya; `0012` story |
+| Alembic migrations | Only Hamza creates them; next is `0006` |
+| ADRs | `0006` Gulshair (external checkpoint anchoring, T-EV-23); `0007` Hamza (agent runtime); `0008` Hamza (security analyst); `0009` Hamza; `0010` and `0011` Atiya; `0012` story |
 | Spec directories | New ones are created by their area owner: `.kiro/specs/replay/`, `.kiro/specs/verification-lab/` (Gulshair); others Hamza |
 | Nav orders | Operations 10 to 79 and 90 to 99, evidence 80 to 89, agent 100 and up |
 | Ledger event types | Lower-case dotted names; new types are listed in the pull request; do not reuse an existing name for a different payload |
 
 ## 11. Environment variables (P-10)
 
-No feature in this phase needs a new environment variable or secret. `AB_DIAGNOSTICS=1` on the web server enables `/app/diagnostics` (CI only; never needed locally). The agent runtime (phase 005.3) reads `AB_AGENT_*` variables, listed in [agent-runtime.md](agent-runtime.md) section 2; it is off unless `AB_AGENT_ENABLED=true`. The provider key (`AB_AGENT_API_KEY` or `AB_AGENT_API_KEY_FILE`) is read only from the server environment and never committed.
+No feature in this phase needs a new environment variable or secret. `AB_DIAGNOSTICS=1` on the web server enables `/app/diagnostics` (CI only; never needed locally). The agent runtime (phase 005.3) reads `AB_AGENT_*` variables, listed in [agent-runtime.md](agent-runtime.md) section 2; it is off unless `AB_AGENT_ENABLED=true`. The provider key (`AB_AGENT_API_KEY` or `AB_AGENT_API_KEY_FILE`; in compose preferably the Docker secret named by `AB_AGENT_API_KEY_SECRET_FILE`) is read only on the server and never committed. The security analyst (phase 005.4) adds `AB_EVIDENCE_DB_PASSWORD` / `AB_EVIDENCE_DB_PASSWORD_FILE` (compose generates it in the data volume; no `.docker-data/env` change) and `AB_ANALYST_MAX_TOOL_RESULT_CHARS`; see [security-analyst.md](security-analyst.md).
 
 ## 12. Diagnostics page
 

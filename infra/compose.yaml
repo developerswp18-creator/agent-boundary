@@ -70,6 +70,9 @@ services:
       AB_AGENT_BASE_URL: ${AB_AGENT_BASE_URL:-}
       AB_AGENT_MODEL: ${AB_AGENT_MODEL:-}
       AB_AGENT_API_KEY: ${AB_AGENT_API_KEY:-}
+      # Preferred: the key as a Docker secret (AB_AGENT_API_KEY_SECRET_FILE names a 0600 file on
+      # the host). Without it the secret is empty and no key is configured.
+      AB_AGENT_API_KEY_FILE: /run/secrets/agent_api_key
       AB_AGENT_MAX_MODEL_REQUESTS: ${AB_AGENT_MAX_MODEL_REQUESTS:-8}
       AB_AGENT_MAX_TOOL_CALLS: ${AB_AGENT_MAX_TOOL_CALLS:-6}
       AB_AGENT_MAX_COMPLETION_TOKENS: ${AB_AGENT_MAX_COMPLETION_TOKENS:-1024}
@@ -79,6 +82,7 @@ services:
     ports: ["127.0.0.1:${AB_API_PORT:-8000}:8000"]
     networks: [internal, agent]
     volumes: [apidata:/data]
+    secrets: [agent_api_key]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/v1/health/live')"]
       interval: 3s
@@ -97,6 +101,10 @@ services:
 networks:
   internal: {internal: true}
   agent: {}
+
+secrets:
+  agent_api_key:
+    file: ${AB_AGENT_API_KEY_SECRET_FILE:-/dev/null}
 
 volumes:
   pgdata: {}

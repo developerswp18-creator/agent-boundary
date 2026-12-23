@@ -1,0 +1,19 @@
+/* Security analyst styles (owner: Hamza). Imported by the investigation pages after
+   app/globals.css and features/agent/agent.css. Classes are prefixed an-. */
+.an-label { display: flex; gap: 0.5rem; align-items: center; border: 1px solid var(--alert); border-radius: 10px; padding: 0.5rem 0.8rem; margin: 0.8rem 0; font-weight: 600; }
+.an-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+.an-section { margin-top: 1.2rem; }
+.an-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.an-item { border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); padding: 0.7rem 0.9rem; }
+.an-item-h { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; justify-content: space-between; }
+.an-refs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.an-ref { border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.5rem; font-size: var(--step--1); display: grid; gap: 0.15rem; min-width: 12rem; }
+.an-ref.t-deny { border-color: var(--deny); }
+.an-ref.t-ok { border-color: var(--pass); }
+.an-ref.t-hold { border-color: var(--hold); }
+.an-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+.an-chips button { font-size: var(--step--1); padding: 0.2rem 0.55rem; }
+.an-kicker { text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--step--1); color: var(--muted); margin: 0; }
+.an-recorded { max-height: 26rem; overflow: auto; }
+@media (max-width: 64rem) { .an-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .an-item, .an-ref { transition: none; } }

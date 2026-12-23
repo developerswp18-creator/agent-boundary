@@ -18,5 +18,11 @@ fi
 # percent-encoded here and never printed.
 AB_FIXTURES_DATABASE_URL="$(python -c 'import os, urllib.parse as u; print("postgresql://ab_upstream:%s@%s:5432/%s" % (u.quote(os.environ["AB_UPSTREAM_DB_PASSWORD"], safe=""), os.environ["AB_DB_HOST"], os.environ["AB_DB_NAME"]))')"
 export AB_FIXTURES_DATABASE_URL
+# Read-only evidence role for the evidence upstream (security analyst). Its password is generated
+# by the migrate service in the data volume; without it the evidence upstream cannot connect.
+if [ -r /data/evidence-db.secret ]; then
+  AB_EVIDENCE_DATABASE_URL="$(python -c 'import os, urllib.parse as u; print("postgresql://ab_evidence:%s@%s:5432/%s" % (u.quote(open("/data/evidence-db.secret").read().strip(), safe=""), os.environ["AB_DB_HOST"], os.environ["AB_DB_NAME"]))')"
+  export AB_EVIDENCE_DATABASE_URL
+fi
 exec uvicorn --factory agent_boundary.api.app:create_app --host 0.0.0.0 --port 8000 \
   --no-server-header

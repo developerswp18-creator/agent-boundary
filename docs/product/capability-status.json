@@ -72,7 +72,7 @@
       "id": "12",
       "name": "Restricted AI Security Analyst",
       "status": "planned",
-      "note": "Not started. Needs model credentials."
+      "note": "Implemented behind configuration (phase 005.4): read-only evidence tools through the gateway, validated citations. Live-model verification pending."
     }
   ]
 }

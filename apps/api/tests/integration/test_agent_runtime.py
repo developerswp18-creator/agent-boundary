@@ -436,3 +436,18 @@ async def test_spans_link_the_run_to_the_gateway_call(stack):
             assert FAKE_KEY not in json.dumps(dict(s.attributes or {}), default=str)
     finally:
         tracing.shutdown()
+
+
+async def test_an_unexpected_runtime_error_ends_the_run(stack):
+    """A bug in a step must not leave the run live without a lease (found in phase 005.4)."""
+
+    def boom(_req):
+        raise RuntimeError("scripted failure")
+
+    use(stack, ScriptedModel(boom))
+    tid, _ = await stack.new_task()
+    run = await started(stack, tid)
+    done = await wait(stack, run["id"], {"failed"})
+    assert done["code"] == "runtime_error"
+    assert await stack.scalar("SELECT lease_owner IS NULL FROM agent_runs WHERE id ="
+                              " CAST(:r AS uuid)", r=run["id"])
