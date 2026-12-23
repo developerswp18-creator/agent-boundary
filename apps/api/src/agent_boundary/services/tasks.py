@@ -54,6 +54,11 @@ async def create_task(
     req_hash = hashlib.sha256(canonical_bytes(
         {"agent_id": agent_id, "objective": objective, "grant": grant})).hexdigest()
     async with db.begin() as conn:
+        # Serialize requests that share (operator, key), across workers, for this transaction.
+        # Without it two concurrent requests both miss the prior response, and the second fails
+        # on the idempotency_keys primary key (HTTP 500) instead of returning the first result.
+        await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:o || '/' || :k,"
+                                " 0))"), {"o": operator_id, "k": idempotency_key})
         prior = (await conn.execute(
             text("SELECT request_hash, response FROM idempotency_keys WHERE operator_id ="
                  " CAST(:o AS uuid) AND key = :k"), {"o": operator_id, "k": idempotency_key}
