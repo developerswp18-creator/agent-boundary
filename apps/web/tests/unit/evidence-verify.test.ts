@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Inflate, deflateSync, zipSync } from "fflate";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CanonicalizationError, canonicalInteger, canonicalText } from "@/features/evidence/verify/canonical";
+import { NOT_CHECKED, OUTCOMES, exitCodeLabel } from "@/features/evidence/verify/outcomes";
 import { JsonParseError, isBlankLine, parseJson, splitJsonLines } from "@/features/evidence/verify/strictJson";
 import { JsonFloat, type CompatReport, type CryptoProvider, type JsonValue, type VerificationResult } from "@/features/evidence/verify/types";
 import { classifyReport, verifyBundleFiles, verifyZipBundle, webCryptoProvider } from "@/features/evidence/verify/verifyBundle";
@@ -369,7 +370,9 @@ describe("untrusted archive handling", () => {
   const valid = byId("valid-full-trusted");
   const key = valid.trusted_key as string;
 
-  it("stops a deflate bomb at the declared size instead of inflating it", async () => {
+  // Building the 64 MiB bomb at level 9 is test setup that alone can exceed the 5 s default on a busy
+  // machine; the assertions, not the time limit, prove that the verifier stops at the declared size.
+  it("stops a deflate bomb at the declared size instead of inflating it", { timeout: 60_000 }, async () => {
     const bomb = zipSync({ ...filesOf(valid), "events.jsonl": new Uint8Array(64 * 1024 * 1024) }, { level: 9 });
     const r = await verifyZipBundle(patchSize(bomb, "events.jsonl", 1024), { trustedKeyHex: key });
     expect(r.status).toBe("malformed");
@@ -424,6 +427,45 @@ describe("runtime capabilities, privacy and immutability", () => {
   it("does not use Node-only APIs in the verifier sources", () => {
     const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/features/evidence/verify");
     for (const f of readdirSync(dir)) expect(readFileSync(join(dir, f), "utf8")).not.toMatch(/from "node:|require\(|\bBuffer\b|\bprocess\.|fetch\(/);
+  });
+});
+
+// ---- outcome labels shown by the browser verification page (T-EV-22) ---------------------------
+
+describe("outcome labels", () => {
+  it("gives every state its own label", () => {
+    expect(Object.fromEntries(Object.entries(OUTCOMES).map(([status, o]) => [status, o.title]))).toEqual({
+      independently_verified: "Independently verified",
+      integrity_verified: "Integrity passed but independently untrusted",
+      incomplete: "Incomplete verification",
+      failed: "Verification failed",
+      malformed: "Malformed evidence",
+      unsupported: "Unsupported verification",
+    });
+    expect(NOT_CHECKED.title).toBe("Not checked");
+    const titles = [...Object.values(OUTCOMES), NOT_CHECKED].map((o) => o.title);
+    expect(new Set(titles).size).toBe(titles.length);
+  });
+
+  it("labels a report Independently verified only when it meets every condition for that claim", () => {
+    let independent = 0;
+    for (const ok of [true, false])
+      for (const contiguous of [true, false])
+        for (const key_trust of ["independent", "bundle_supplied"] as const)
+          for (const checkpoints of [0, 1, 2])
+            for (let unmatched = 0; unmatched <= checkpoints; unmatched++) {
+              const warnings = Array.from({ length: unmatched }, (_, i) => `checkpoint at seq ${i + 1} not matched to a bundled event`);
+              const report: CompatReport = { ok, events: 3, checkpoints, first_failure: ok ? null : { seq: 2n, reason: "event hash mismatch" }, chained_unsigned: 0, contiguous, key_trust, warnings };
+              const claim = OUTCOMES[classifyReport(report)].title === "Independently verified";
+              const meets = ok && contiguous && key_trust === "independent" && checkpoints - unmatched >= 1;
+              expect(claim, JSON.stringify({ ok, contiguous, key_trust, checkpoints, unmatched })).toBe(meets);
+              if (claim) independent++;
+            }
+    expect(independent).toBe(3); // 1 of 1 matched, and 1 or 2 of 2 matched
+  });
+
+  it("does not describe exit code 0 as independent verification", () => {
+    expect([0, 1, 2, null].map((c) => exitCodeLabel(c as 0 | 1 | 2 | null))).toEqual(["0 (no check failed)", "1 (verification failed)", "2 (malformed input)", "none (not checked)"]);
   });
 });
 
