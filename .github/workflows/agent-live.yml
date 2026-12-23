@@ -9,7 +9,8 @@ name: agent-live
 # The provider key comes from the protected "agent-live" environment (secret AB_AGENT_API_KEY);
 # add required reviewers to that environment so every run needs the owner's approval.
 # Only the synthetic fixtures are used. Budgets: at most 6 model requests and 4 tool calls per
-# run, 512 completion tokens per request, 1 retry, 4 runs, 24 model requests in total.
+# run, 512 completion tokens per request, 1 retry, 4 agent runs and 3 analyst investigations
+# (6 model requests each), 42 model requests in total.
 # The uploaded report contains states, codes, tool names, counts and hashes, never model text
 # or credentials.
 
@@ -63,6 +64,9 @@ jobs:
         run: |
           mkdir -p .docker-data
           umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/agent.key"
+          # Readable only by the api container's user (uid 10001), mounted as a Docker secret.
+          sudo chown 10001:10001 "$RUNNER_TEMP/agent.key" && sudo chmod 0400 "$RUNNER_TEMP/agent.key"
           gen() { head -c 24 /dev/urandom | base64 | tr -d '/+=\n'; }
           {
             echo "POSTGRES_PASSWORD=$(gen)"
@@ -73,7 +77,7 @@ jobs:
             echo "AB_AGENT_PROVIDER=$AB_AGENT_PROVIDER"
             echo "AB_AGENT_BASE_URL=$AB_AGENT_BASE_URL"
             echo "AB_AGENT_MODEL=$AB_AGENT_MODEL"
-            echo "AB_AGENT_API_KEY=$KEY"
+            echo "AB_AGENT_API_KEY_SECRET_FILE=$RUNNER_TEMP/agent.key"
             echo "AB_AGENT_MAX_MODEL_REQUESTS=6"
             echo "AB_AGENT_MAX_TOOL_CALLS=4"
             echo "AB_AGENT_MAX_COMPLETION_TOKENS=512"
@@ -91,7 +95,7 @@ jobs:
         run: |
           uv run python tools/agent_live_verify.py --credentials .docker-data/credentials.tsv \
             --report agent-live-report.md --json-report agent-live-report.json \
-            --max-model-requests-per-run 6 --max-tool-calls-per-run 4 --max-total-model-requests 24
+            --max-model-requests-per-run 6 --max-tool-calls-per-run 4 --max-total-model-requests 42
       - name: Check the reports contain no key
         if: always()
         env:
@@ -104,9 +108,9 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose --env-file .docker-data/env -f infra/compose.yaml --profile harness down -v || true
-      - name: Remove the environment file
+      - name: Remove the environment and key files
         if: always()
-        run: rm -f .docker-data/env
+        run: rm -f .docker-data/env && sudo rm -f "$RUNNER_TEMP/agent.key"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
