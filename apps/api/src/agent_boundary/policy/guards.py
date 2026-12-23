@@ -27,7 +27,18 @@ FS_TOOLS = frozenset(
     {"filesystem__read_file", "filesystem__list_directory", "filesystem__write_file"}
 )
 DB_TOOLS = frozenset({"postgres__select_rows", "postgres__insert_row"})
-KNOWN_TOOLS = FS_TOOLS | DB_TOOLS
+# Read-only investigation tools served by the evidence upstream (security analyst, AN-01).
+# Every one is scoped by ``task_id`` and by ``through_seq`` (the investigation's snapshot); the
+# grant lists the allowed task ids and the highest sequence (policy/evaluator.grant_violations).
+EVIDENCE_TOOLS = frozenset({
+    "evidence__task_overview", "evidence__list_events", "evidence__list_calls",
+    "evidence__get_call", "evidence__policy_rules", "evidence__checkpoint_coverage",
+})
+KNOWN_TOOLS = FS_TOOLS | DB_TOOLS | EVIDENCE_TOOLS
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+EVENT_TYPE_RE = re.compile(r"^[a-z][a-z_.]{0,63}$")
+MAX_EVIDENCE_LIMIT = 100
+MAX_SEQ = 2**62
 
 
 class GuardError(Exception):
@@ -115,12 +126,64 @@ def _only_keys(args: Mapping[str, Any], allowed: set[str]) -> None:
         raise GuardError("arguments_invalid", f"unexpected keys {sorted(extra)}")
 
 
+def _uuid(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not UUID_RE.match(value.lower()):
+        raise GuardError("arguments_invalid", f"{what} must be a UUID")
+    return value.lower()
+
+
+def _seq(value: Any, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_SEQ:
+        raise GuardError("arguments_invalid", f"{what} must be a non-negative integer")
+    return value
+
+
+def _evidence_args(tool: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Evidence tools: every call names a task and the snapshot sequence; nothing else is free."""
+    extra = {
+        "evidence__task_overview": set(),
+        "evidence__list_events": {"after_seq", "types", "limit"},
+        "evidence__list_calls": {"limit"},
+        "evidence__get_call": {"call_id"},
+        "evidence__policy_rules": {"policy_version_id", "rule_ids"},
+        "evidence__checkpoint_coverage": set(),
+    }[tool]
+    _only_keys(args, {"task_id", "through_seq"} | extra)
+    out: dict[str, Any] = {"task_id": _uuid(args.get("task_id"), "task_id"),
+                           "through_seq": _seq(args.get("through_seq"), "through_seq")}
+    if "limit" in extra:
+        limit = args.get("limit", DEFAULT_LIMIT)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not (
+                1 <= limit <= MAX_EVIDENCE_LIMIT):
+            raise GuardError("arguments_invalid", "limit out of range")
+        out["limit"] = limit
+    if "after_seq" in extra:
+        out["after_seq"] = _seq(args.get("after_seq", 0), "after_seq")
+        types = args.get("types", [])
+        if not isinstance(types, list) or len(types) > 10 or not all(
+                isinstance(t, str) and EVENT_TYPE_RE.match(t) for t in types):
+            raise GuardError("arguments_invalid", "types must be up to 10 event type prefixes")
+        out["types"] = sorted(set(types))
+    if "call_id" in extra:
+        out["call_id"] = _uuid(args.get("call_id"), "call_id")
+    if "policy_version_id" in extra:
+        out["policy_version_id"] = _uuid(args.get("policy_version_id"), "policy_version_id")
+        rule_ids = args.get("rule_ids", [])
+        if not isinstance(rule_ids, list) or len(rule_ids) > 50 or not all(
+                isinstance(r, str) and 0 < len(r) <= 64 for r in rule_ids):
+            raise GuardError("arguments_invalid", "rule_ids must be up to 50 short strings")
+        out["rule_ids"] = sorted(set(rule_ids))
+    return out
+
+
 def normalize_args(tool: str, args: Any, catalog: Mapping[str, Any]) -> dict[str, Any]:
     """Validate and canonicalize tool arguments against the policy catalog."""
     if tool not in KNOWN_TOOLS:
         raise GuardError("unknown_tool", tool)
     if not isinstance(args, Mapping):
         raise GuardError("arguments_invalid", "arguments must be an object")
+    if tool in EVIDENCE_TOOLS:
+        return _evidence_args(tool, args)
     if tool in ("filesystem__read_file", "filesystem__list_directory"):
         _only_keys(args, {"path"})
         return {"path": canonical_path(args.get("path"))}
@@ -185,6 +248,8 @@ def normalize_args(tool: str, args: Any, catalog: Mapping[str, Any]) -> dict[str
 def labels_for_call(tool: str, nargs: Mapping[str, Any], catalog: Mapping[str, Any]) -> list[str]:
     """Data labels implied by normalized arguments, from the policy catalog."""
     labels: set[str] = set()
+    if tool in EVIDENCE_TOOLS:
+        return []  # evidence is scoped by task and sequence in the grant, not by data labels
     if tool in FS_TOOLS:
         for entry in catalog.get("paths", []):
             if path_under(nargs["path"], entry["prefix"]):

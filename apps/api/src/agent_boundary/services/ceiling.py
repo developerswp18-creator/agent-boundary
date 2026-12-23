@@ -7,7 +7,11 @@ from typing import Any
 from agent_boundary.policy.analyzer import Region, region_of
 from agent_boundary.policy.guards import (
     DB_TOOLS,
+    EVIDENCE_TOOLS,
     FS_TOOLS,
+    MAX_EVIDENCE_LIMIT,
+    MAX_SEQ,
+    UUID_RE,
     GuardError,
     normalize_prefix,
     path_under,
@@ -20,7 +24,9 @@ CONSTRAINT_KEYS = {
     "filesystem__write_file": {"path_prefixes", "max_bytes", "require_approval"},
     "postgres__select_rows": {"tables", "max_rows"},
     "postgres__insert_row": {"tables", "require_approval"},
+    **{t: {"task_ids", "through_seq", "max_rows"} for t in EVIDENCE_TOOLS},
 }
+MAX_EVIDENCE_TASKS = 20
 
 
 class GrantInvalidError(Exception):
@@ -36,8 +42,14 @@ def _int(v: Any, lo: int, hi: int, what: str) -> int:
     return v
 
 
-def validate_grant(doc: Any, max_ttl_s: int) -> dict[str, Any]:
-    """Return a normalized grant document or raise GrantInvalidError."""
+def validate_grant(doc: Any, max_ttl_s: int, *, allow_evidence: bool = False) -> dict[str, Any]:
+    """Return a normalized grant document or raise GrantInvalidError.
+
+    Evidence tools are accepted only when ``allow_evidence`` is set, which only the security
+    analyst service does (services/analyst.py) after checking the requesting operator may read
+    every task in ``task_ids``. Grants issued through ``POST /v1/tasks`` can never name them, so
+    no operator can obtain evidence of tasks they could not read otherwise.
+    """
     if not isinstance(doc, dict) or set(doc) != {"tools", "budget", "ttl_seconds"}:
         raise GrantInvalidError("grant_invalid", "grant needs exactly tools, budget, ttl_seconds")
     tools = doc["tools"]
@@ -47,6 +59,8 @@ def validate_grant(doc: Any, max_ttl_s: int) -> dict[str, Any]:
     for tool, cons in tools.items():
         if tool not in CONSTRAINT_KEYS:
             raise GrantInvalidError("grant_invalid", f"unknown tool {tool}")
+        if tool in EVIDENCE_TOOLS and not allow_evidence:
+            raise GrantInvalidError("grant_invalid", f"{tool} is reserved for the security analyst")
         if not isinstance(cons, dict) or set(cons) - CONSTRAINT_KEYS[tool]:
             raise GrantInvalidError("grant_invalid", f"bad constraints for {tool}")
         norm: dict[str, Any] = {}
@@ -71,6 +85,15 @@ def validate_grant(doc: Any, max_ttl_s: int) -> dict[str, Any]:
                 norm["tables"][name] = sorted(set(cols))
             if "max_rows" in cons:
                 norm["max_rows"] = _int(cons["max_rows"], 1, 1000, "max_rows")
+        if tool in EVIDENCE_TOOLS:
+            ids = cons.get("task_ids")
+            if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_EVIDENCE_TASKS
+                    or not all(isinstance(i, str) and UUID_RE.match(i) for i in ids)):
+                raise GrantInvalidError("grant_invalid", f"{tool} needs task_ids (UUIDs)")
+            norm["task_ids"] = sorted(set(ids))
+            norm["through_seq"] = _int(cons.get("through_seq"), 0, MAX_SEQ, "through_seq")
+            if "max_rows" in cons:
+                norm["max_rows"] = _int(cons["max_rows"], 1, MAX_EVIDENCE_LIMIT, "max_rows")
         if "require_approval" in cons:
             if not isinstance(cons["require_approval"], bool):
                 raise GrantInvalidError("grant_invalid", "require_approval must be boolean")
