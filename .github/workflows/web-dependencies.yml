@@ -47,14 +47,26 @@ jobs:
         run: |
           pnpm --filter @agent-boundary/web list --depth 0 2>&1 | tee installed.txt
           pnpm licenses list --prod 2>&1 | grep -iE "monaco|fflate|noble" -A3 | head -40 || true
+      - name: What the self-hosted Monaco build contains
+        run: |
+          M=node_modules/.pnpm/monaco-editor@*/node_modules/monaco-editor
+          ls -d $M
+          for d in $M; do
+            echo "monaco package.json dependencies:"; node -e "console.log(JSON.stringify(require('$d/package.json').dependencies))"
+            echo "SAFE_FOR_TEMPLATES in monaco's own sources (esm, excluding the dompurify package):"
+            grep -rl "SAFE_FOR_TEMPLATES" $d/esm | head -5 || true
+            echo "min/vs layout:"; ls $d/min/vs | head -20; du -sh $d/min/vs
+            echo "dompurify copies under node_modules:"; ls -d node_modules/.pnpm/dompurify@* || true
+            echo "bundled dompurify version string in min build:"; grep -o 'DOMPurify[^;]\{0,120\}version[^;]\{0,40\}' $d/min/vs/editor/editor.main.js | head -3 || true
+          done
       - name: Browser support for WebCrypto SHA-256 and Ed25519
         run: |
-          pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium firefox webkit
+          pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium firefox
           cd apps/web
           cat > probe-webcrypto.mjs <<'JS'
-          import { chromium, firefox, webkit } from "@playwright/test";
+          import { chromium, firefox } from "@playwright/test";
           const html = "<!doctype html><title>p</title>";
-          for (const [name, t] of [["chromium", chromium], ["firefox", firefox], ["webkit", webkit]]) {
+          for (const [name, t] of [["chromium", chromium], ["firefox", firefox]]) {
             let out;
             try {
               const b = await t.launch();
@@ -80,7 +92,7 @@ jobs:
             console.log("WEBCRYPTO", name, JSON.stringify(out));
           }
           JS
-          node probe-webcrypto.mjs
+          timeout 180 node probe-webcrypto.mjs
           rm probe-webcrypto.mjs
       - uses: actions/upload-artifact@v4
         if: always()

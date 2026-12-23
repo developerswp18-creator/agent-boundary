@@ -2,8 +2,15 @@
   "name": "agent-boundary",
   "private": true,
   "packageManager": "pnpm@10.34.10",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "web": "pnpm --filter @agent-boundary/web"
+  },
+  "pnpm": {
+    "overrides": {
+      "dompurify": ">=3.5.0"
+    }
   }
 }
