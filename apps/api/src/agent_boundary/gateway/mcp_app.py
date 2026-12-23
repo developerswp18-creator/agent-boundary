@@ -81,7 +81,9 @@ class McpAuth:
                 status["code"] = int(message["status"])
             await send(message)
 
-        with tracing.span("mcp.request", **{"http.request.method": scope.get("method")}) as sp:
+        tp = next((v.decode("latin-1") for k, v in scope["headers"] if k == b"traceparent"), None)
+        with tracing.remote_parent({"traceparent": tp} if tp else {}), \
+                tracing.span("mcp.request", **{"http.request.method": scope.get("method")}) as sp:
             await self._handle(scope, receive, send_status)
             tracing.set_attrs(sp, **{"http.response.status_code": status.get("code")})
             if status.get("code", 500) >= 400:
