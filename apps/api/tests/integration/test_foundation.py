@@ -38,7 +38,7 @@ async def test_schema_path_is_not_captured_by_the_policy_id_route(stack):
 
 
 async def test_served_schema_accepts_what_the_server_accepts_and_rejects_structure(stack):
-    schema = (await stack.ops["author"].ok("GET", "/v1/policies/schema"))
+    schema = (await stack.ops["author"].req("GET", "/v1/policies/schema")).json()
     v = Draft7Validator(schema)
     good = copy.deepcopy(POLICY)
     good["name"] = f"schema-check-{uuid.uuid4().hex[:6]}"
