@@ -318,6 +318,18 @@ async def list_policies(request: Request, op: Operator = Depends(authz(*ALL))
     return await policy_svc.list_versions(request.app.state.db)
 
 
+@router.get("/v1/policies/schema")
+async def get_policy_schema(op: Operator = Depends(authz(*ALL))) -> JSONResponse:
+    """Structural JSON Schema (draft-07) of policy documents, derived from the validator.
+
+    Declared before ``/v1/policies/{pid}`` so the literal path is never read as a policy id.
+    The server's validation (``POST /v1/policies/{pid}/validate``) stays authoritative.
+    """
+    from agent_boundary.policy.schema import policy_schema
+
+    return JSONResponse(policy_schema(), media_type="application/schema+json")
+
+
 @router.get("/v1/policies/{pid}")
 async def get_policy(pid: str, request: Request, op: Operator = Depends(authz(*ALL))
                      ) -> dict[str, Any]:
