@@ -1,15 +1,15 @@
 #!/bin/sh
-# Starts the API: migrate, enable the app role, create fixtures and keys on first run.
+# Starts the API as the least-privileged application role. Migrations, the ab_app login and the
+# fixtures are done before this by the one-shot `migrate` service, which holds the owner password.
 # Database location and the application role come from the container environment declared in
 # infra/compose.yaml; URLs are built in Python from components so reserved characters in
 # passwords are quoted correctly. Nothing here exports a ready-made URL for other processes.
 set -eu
-: "${POSTGRES_PASSWORD:?}" "${AB_APP_DB_PASSWORD:?}" "${AB_UPSTREAM_DB_PASSWORD:?}"
+: "${AB_APP_DB_PASSWORD:?}" "${AB_UPSTREAM_DB_PASSWORD:?}"
 
-ab-admin migrate
-ab-admin init-db
-python -m ab_upstreams.fixtures
 [ -f "$AB_SIGNING_KEY_FILE" ] || ab-admin gen-key "$AB_SIGNING_KEY_FILE"
+# Shared by every API worker for CSRF tokens; created once, kept in the data volume.
+[ -f "$AB_SESSION_SECRET_FILE" ] || ab-admin gen-secret "$AB_SESSION_SECRET_FILE"
 if [ ! -f /data/credentials.tsv ]; then
   ab-admin bootstrap-dev --out /data/credentials.tsv
 fi

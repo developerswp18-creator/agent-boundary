@@ -46,7 +46,7 @@ Format and attack matrix are in ADR 0004 and `.kiro/specs/evidence-vault/design.
 
 ## Observability
 
-Prometheus counters and histograms are real (`/metrics` is disabled unless `AB_METRICS_TOKEN` is set). Events carry a trace id. OpenTelemetry tracing is **not** implemented; no span exists. Alerts (repeated denials, approval backlog, upstream down, schema drift, chain self-check failure) are produced by backend rules over persisted state.
+Prometheus counters and histograms are real (`/metrics` is disabled unless `AB_METRICS_TOKEN` is set), including `ab_upstream_call_seconds`, `ab_upstream_state`, `ab_tool_quarantined` and `ab_policy_decision_seconds` (Phase 005.2). OpenTelemetry tracing exists and is off by default; with it on, a call's ledger events carry the trace id of its spans. Spans record allow-listed identifiers and outcome codes only, never arguments, results, tokens or exception messages (`test_a_delivered_call_produces_one_correlated_trace`, `test_errors_are_classified_by_type_without_the_message`). See [`docs/operations/observability.md`](../operations/observability.md). Alerts (repeated denials, approval backlog, upstream down, schema drift, chain self-check failure) are produced by backend rules over persisted state.
 
 ## Measurements (CI runner, single run, not performance claims)
 

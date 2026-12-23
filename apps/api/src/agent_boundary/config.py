@@ -49,6 +49,20 @@ class Settings(BaseSettings):
     sweep_interval_s: float = Field(default=10.0, gt=0)
     heartbeat_s: float = Field(default=5.0, gt=0)
     metrics_token: str | None = None
+    # Sign-in throttling (services/throttle.py). Counted per username and per client address.
+    login_max_attempts: int = Field(default=5, gt=0, le=1000)
+    login_address_max_attempts: int = Field(default=50, gt=0, le=100000)
+    login_window_s: int = Field(default=300, gt=0, le=86400)
+    login_lockout_s: int = Field(default=300, gt=0, le=86400)
+    # OpenTelemetry tracing (observability/tracing.py): none | console | otlp.
+    otel_exporter: str = Field(default="none", pattern=r"^(none|console|otlp)$")
+    otel_endpoint: str | None = None  # OTLP/HTTP traces URL, e.g. http://127.0.0.1:4318/v1/traces
+    otel_sample_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+    otel_service_name: str = Field(default="agent-boundary-api", max_length=64)
+    otel_max_queue: int = Field(default=2048, gt=0, le=100_000)
+    otel_export_timeout_s: float = Field(default=5.0, gt=0, le=60)
+    # Proxies (IPs or CIDRs) whose X-Forwarded-For is trusted for the client address.
+    trusted_proxies: list[str] = Field(default_factory=list)
     alert_denial_threshold: int = Field(default=5, gt=0)
     alert_denial_window_s: int = Field(default=60, gt=0)
     alert_approval_backlog_s: int = Field(default=300, gt=0)

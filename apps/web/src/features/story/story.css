@@ -1,0 +1,25 @@
+/* Landing narrative styles (owner: Hamza, story workstream). Imported by app/page.tsx. Use tokens from app/globals.css. */
+.stage { position: fixed; inset: 0; z-index: 0; }
+.stage canvas, .static-diagram { width: 100%; height: 100%; display: block; }
+.static-diagram { object-fit: cover; opacity: 0.55; }
+.controls { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; background: rgba(6, 8, 12, 0.8); border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.6rem; }
+.controls .label { color: var(--muted); font-size: var(--step--1); }
+.story { position: relative; z-index: 2; pointer-events: none; }
+.story a, .story button, .story li, .story .beat { pointer-events: auto; }
+.hero { min-height: 100vh; display: grid; align-content: center; padding: 0 clamp(1rem, 8vw, 8rem); max-width: 60rem; }
+.hero h1 { font-size: var(--step-3); line-height: 1.04; margin: 0.4rem 0 1rem; letter-spacing: -0.02em; }
+.eyebrow { color: var(--pass); letter-spacing: 0.2em; text-transform: uppercase; font-size: var(--step--1); margin: 0; }
+.lede { color: var(--muted); font-size: var(--step-1); max-width: 40rem; }
+.cta { display: inline-block; padding: 0.6rem 1.2rem; border-radius: 8px; border: 1px solid var(--pass); color: var(--pass); text-decoration: none; margin-right: 0.6rem; background: rgba(6, 8, 12, 0.6); }
+.cta.ghost { border-color: var(--line); color: var(--text); }
+.beat { min-height: 90vh; display: grid; align-content: center; padding: 3rem clamp(1rem, 8vw, 8rem); max-width: 54rem; }
+.beat.wide { max-width: 76rem; }
+.beat h2 { text-transform: none; letter-spacing: -0.01em; font-size: clamp(1.5rem, 1.1rem + 2vw, 2.6rem); color: var(--text); line-height: 1.12; margin: 0 0 0.8rem; }
+.beat p { max-width: 38rem; background: rgba(6, 8, 12, 0.55); }
+.modules { list-style: none; padding: 0; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.modules li { background: rgba(12, 17, 24, 0.82); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.9rem; display: grid; gap: 0.2rem; }
+.modules .num { color: var(--muted); font-family: var(--mono); font-size: var(--step--1); }
+.modules .chip { justify-self: start; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.6rem; font-size: 0.78rem; }
+.modules li[data-status="backend verified"] .chip { color: var(--pass); border-color: #1f5560; }
+.modules li[data-status="in progress"] .chip { color: var(--hold); border-color: #6b5420; }
+.modules .note { color: var(--muted); font-size: var(--step--1); }

@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from agent_boundary.api.routers import ROUTERS
 from agent_boundary.api.routes import router
 from agent_boundary.api.stream import EventHub
 from agent_boundary.config import Settings
@@ -22,7 +23,9 @@ from agent_boundary.gateway import registry
 from agent_boundary.gateway.mcp_app import build_mcp_asgi
 from agent_boundary.gateway.pipeline import Gateway
 from agent_boundary.gateway.upstreams import UpstreamConnection, UpstreamPool
+from agent_boundary.observability import tracing
 from agent_boundary.persistence.db import Database
+from agent_boundary.services import security
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +71,10 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
 
         while not stop.is_set():
             try:
+                from agent_boundary.services import throttle
+
+                async with db.begin() as conn:
+                    await throttle.cleanup(conn, settings.login_window_s)
                 for tid in await task_svc.sweep_expired(db):
                     gateway.cancel_task_calls(tid)
                 await gateway.recover()
@@ -96,6 +103,10 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
         from agent_boundary.observability import redaction
 
         redaction.install()
+        traced = settings.otel_exporter != "none" and tracing.configure(
+            settings.otel_exporter, endpoint=settings.otel_endpoint,
+            sample_ratio=settings.otel_sample_ratio, service_name=settings.otel_service_name,
+            max_queue=settings.otel_max_queue, export_timeout_s=settings.otel_export_timeout_s)
         for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
             redaction.install(logging.getLogger(name))
         async with db.begin() as conn:
@@ -120,6 +131,8 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
                 await pool.stop()
                 await hub.stop()
                 await db.dispose()
+                if traced:
+                    tracing.shutdown()
 
     api = FastAPI(title="Agent Boundary", version="0.1.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -129,10 +142,29 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     api.state.pool = pool
     api.state.gateway = gateway
     api.state.hub = hub
-    api.state.csrf_secret = secrets.token_bytes(32)
+    if settings.session_secret_file is not None:
+        # Shared by every worker and kept across restarts (security.load_shared_secret).
+        api.state.csrf_secret = security.load_shared_secret(settings.session_secret_file)
+    else:
+        log.warning("AB_SESSION_SECRET_FILE is not set: CSRF tokens are valid only in this process"
+                    " and end when it restarts; set it when running more than one worker")
+        api.state.csrf_secret = secrets.token_bytes(32)
     api.state.metrics_token = settings.metrics_token
     api.state.start_upstream = start_upstream
     api.include_router(router)
+    for _area, feature_router in ROUTERS:
+        api.include_router(feature_router)
+
+    @api.middleware("http")
+    async def trace_requests(request: Request, call_next: Any) -> Any:
+        with tracing.span("http.request", **{"http.request.method": request.method}) as sp:
+            resp = await call_next(request)
+            route = request.scope.get("route")
+            tracing.set_attrs(sp, **{"http.route": getattr(route, "path", None),
+                                     "http.response.status_code": resp.status_code})
+            if resp.status_code >= 500:
+                tracing.fail(sp, f"http_{resp.status_code}")
+            return resp
 
     @api.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:

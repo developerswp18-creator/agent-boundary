@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "description": "Writable-file ownership for parallel development (P-9). One owner per file. Files that match no entry belong to default_owner. Checked by scripts/check_ownership.py.",
+  "baseline": null,
+  "default_owner": "hamza-agent",
+  "owners": {
+    "hamza-agent": {
+      "person": "Hamza",
+      "branches": [
+        "feat/hamza-agent",
+        "infra/*",
+        "fix/*",
+        "chore/*",
+        "ci/*",
+        "docs/*",
+        "test/*",
+        "deps/*",
+        "feat/*"
+      ],
+      "paths": [],
+      "patterns": []
+    },
+    "hamza-story": {
+      "person": "Hamza",
+      "branches": [
+        "feat/hamza-story",
+        "feat/hamza-story-*"
+      ],
+      "paths": [
+        ".kiro/specs/landing-narrative/design.md",
+        ".kiro/specs/landing-narrative/requirements.md",
+        ".kiro/specs/landing-narrative/tasks.md",
+        "apps/web/src/app/page.tsx",
+        "apps/web/src/components/scene/BoundaryLayer.tsx",
+        "apps/web/src/components/scene/ChainLayer.tsx",
+        "apps/web/src/components/scene/FieldLayer.tsx",
+        "apps/web/src/components/scene/FlowLayer.tsx",
+        "apps/web/src/components/scene/ModulesLayer.tsx",
+        "apps/web/src/components/scene/Scene.tsx",
+        "apps/web/src/components/scene/SceneHost.tsx",
+        "apps/web/src/components/scene/shaders.ts",
+        "apps/web/src/features/story/cameraRig.ts",
+        "apps/web/src/features/story/story.css",
+        "apps/web/tests/e2e/narrative-scroll.spec.ts",
+        "apps/web/tests/e2e/narrative.spec.ts",
+        "apps/web/tests/unit/cameraRig.test.ts",
+        "apps/web/tests/unit/capabilities.test.ts",
+        "docs/performance/landing-performance.md"
+      ],
+      "patterns": [
+        "apps/web/src/features/story/**",
+        "apps/web/src/components/scene/**",
+        ".kiro/specs/landing-narrative/**",
+        "apps/web/tests/e2e/narrative*.spec.ts",
+        "docs/performance/landing-performance.md"
+      ]
+    },
+    "atiya": {
+      "person": "Atiya Maryam",
+      "branches": [
+        "feat/atiya-operations",
+        "feat/atiya-*"
+      ],
+      "paths": [
+        "apps/api/src/agent_boundary/api/routers/operations.py",
+        "apps/api/tests/integration/test_operations_router.py",
+        "apps/api/tests/unit/test_policy_schema_sync.py",
+        "apps/web/src/app/app/agents/page.tsx",
+        "apps/web/src/app/app/approvals/page.tsx",
+        "apps/web/src/app/app/calls/[id]/page.tsx",
+        "apps/web/src/app/app/health/page.tsx",
+        "apps/web/src/app/app/page.tsx",
+        "apps/web/src/app/app/policies/page.tsx",
+        "apps/web/src/app/app/registry/page.tsx",
+        "apps/web/src/app/app/tasks/[id]/page.tsx",
+        "apps/web/src/app/app/tasks/page.tsx",
+        "apps/web/src/app/app/timeline/page.tsx",
+        "apps/web/src/app/app/topology/page.tsx",
+        "apps/web/src/components/PolicyComposer.tsx",
+        "apps/web/src/elkjs.d.ts",
+        "apps/web/src/features/operations/agents/AgentRegistryTable.tsx",
+        "apps/web/src/features/operations/charts/MetricChart.tsx",
+        "apps/web/src/features/operations/charts/series.ts",
+        "apps/web/src/features/operations/nav.ts",
+        "apps/web/src/features/operations/operations.css",
+        "apps/web/src/features/policy/PolicyDiff.tsx",
+        "apps/web/src/features/policy/PolicyMonaco.tsx",
+        "apps/web/src/features/policy/TestCaseTable.tsx",
+        "apps/web/src/lib/approvals.ts",
+        "apps/web/src/lib/composerLayout.ts",
+        "apps/web/src/lib/elkLayout.ts",
+        "apps/web/src/lib/policyEditor.ts",
+        "apps/web/src/lib/policyGraph.ts",
+        "apps/web/src/lib/ranges.ts",
+        "apps/web/src/lib/topology.ts",
+        "apps/web/tests/e2e/latency.spec.ts",
+        "apps/web/tests/e2e/operations-agents.spec.ts",
+        "apps/web/tests/e2e/operations.spec.ts",
+        "apps/web/tests/e2e/stabilization.spec.ts",
+        "apps/web/tests/unit/approvals.test.ts",
+        "apps/web/tests/unit/composerLayout.test.ts",
+        "apps/web/tests/unit/policyEditor.test.ts",
+        "apps/web/tests/unit/policyGraph.test.ts",
+        "apps/web/tests/unit/ranges.test.ts",
+        "apps/web/tests/unit/series.test.ts",
+        "apps/web/tests/unit/topology.test.ts",
+        "docs/operations/dashboard-metrics.md",
+        "docs/operations/permissions/operations.md",
+        "docs/operations/ui-states.md",
+        "docs/performance/nf02-latency.md",
+        "docs/product/policy-reference.md",
+        "docs/product/policy-schema.v1.json",
+        "scripts/gen_policy_reference.py"
+      ],
+      "patterns": [
+        "apps/web/src/features/operations/**",
+        "apps/web/src/features/policy/**",
+        "apps/web/src/app/app/agents/**",
+        "apps/web/tests/e2e/operations-*.spec.ts",
+        "apps/web/tests/e2e/latency.spec.ts",
+        "docs/performance/nf02-latency.md",
+        "apps/web/src/components/operations/**",
+        "apps/web/src/lib/operationMetrics.ts",
+        "apps/web/tests/unit/operationMetrics.test.ts"
+      ]
+    },
+    "gulshair": {
+      "person": "Gulshair",
+      "branches": [
+        "feat/gulshair-evidence",
+        "feat/gulshair-*"
+      ],
+      "paths": [
+        ".kiro/specs/replay/requirements.md",
+        ".kiro/specs/verification-lab/requirements.md",
+        "apps/api/src/agent_boundary/api/routers/evidence_read.py",
+        "apps/api/src/agent_boundary/evidence/__init__.py",
+        "apps/api/src/agent_boundary/evidence/checkpoint.py",
+        "apps/api/src/agent_boundary/evidence/service.py",
+        "apps/api/src/agent_boundary/evidence/signer.py",
+        "apps/api/src/agent_boundary/lab/__init__.py",
+        "apps/api/src/agent_boundary/lab/scenarios.py",
+        "apps/api/src/agent_boundary/replay/__init__.py",
+        "apps/api/src/agent_boundary/replay/compare.py",
+        "apps/api/src/agent_boundary/replay/timeline.py",
+        "apps/api/tests/integration/test_key_rotation.py",
+        "apps/api/tests/integration/test_lab.py",
+        "apps/api/tests/integration/test_replay.py",
+        "apps/web/src/app/app/evidence/checkpoints/page.tsx",
+        "apps/web/src/app/app/evidence/page.tsx",
+        "apps/web/src/app/app/evidence/verify/page.tsx",
+        "apps/web/src/app/app/lab/page.tsx",
+        "apps/web/src/app/app/replay/[taskId]/page.tsx",
+        "apps/web/src/app/app/replay/compare/page.tsx",
+        "apps/web/src/app/app/replay/page.tsx",
+        "apps/web/src/features/evidence/VerifyDropzone.tsx",
+        "apps/web/src/features/evidence/evidence.css",
+        "apps/web/src/features/evidence/lab/ScenarioRunner.tsx",
+        "apps/web/src/features/evidence/nav.ts",
+        "apps/web/src/features/evidence/replay/ReplayTimeline.tsx",
+        "apps/web/src/features/evidence/replay/buildTimeline.ts",
+        "apps/web/src/features/evidence/verify/canonical.ts",
+        "apps/web/src/features/evidence/verify/verifyBundle.ts",
+        "apps/web/tests/e2e/evidence-verify.spec.ts",
+        "apps/web/tests/e2e/lab.spec.ts",
+        "apps/web/tests/e2e/replay.spec.ts",
+        "apps/web/tests/unit/evidence-verify.test.ts",
+        "apps/web/tests/unit/replay.test.ts",
+        "docs/adr/0004-evidence-format-and-integrity.md",
+        "docs/adr/0006-external-checkpoint-anchoring.md",
+        "docs/operations/evidence-ui.md",
+        "docs/operations/live-verification.md",
+        "docs/operations/permissions/evidence.md",
+        "docs/product/live-verification-plan.md",
+        "docs/verification-reports/2026-12-18-live-verification.md",
+        "docs/verification-reports/2026-12-18-stabilization-004-1.md",
+        "docs/verification-reports/slice-exit-checklist.md",
+        "packages/verifier/src/ab_verifier/__init__.py",
+        "packages/verifier/src/ab_verifier/__main__.py",
+        "packages/verifier/src/ab_verifier/cli.py",
+        "packages/verifier/src/ab_verifier/verify.py",
+        "packages/verifier/tests/conftest.py",
+        "packages/verifier/tests/helpers.py",
+        "packages/verifier/tests/test_verify.py",
+        "packages/verifier/tests/vectors/README.md",
+        "tools/live_verify.py",
+        "tools/seed_ui.py",
+        "tools/tests/conftest.py",
+        "tools/tests/test_live_verify.py"
+      ],
+      "patterns": [
+        "apps/web/src/features/evidence/**",
+        "apps/web/src/app/app/evidence/**",
+        "apps/web/src/app/app/replay/**",
+        "apps/web/src/app/app/lab/**",
+        "apps/api/src/agent_boundary/replay/**",
+        "apps/api/src/agent_boundary/lab/**",
+        "docs/verification-reports/**",
+        ".kiro/specs/replay/**",
+        ".kiro/specs/verification-lab/**",
+        "apps/web/tests/e2e/evidence-*.spec.ts",
+        "apps/web/tests/e2e/replay.spec.ts",
+        "apps/web/tests/e2e/lab.spec.ts",
+        "packages/verifier/src/**",
+        "packages/verifier/tests/**"
+      ]
+    }
+  },
+  "read_only_everywhere": [
+    "apps/api/src/agent_boundary/evidence/canonical.py",
+    "apps/api/src/agent_boundary/evidence/chain.py"
+  ],
+  "handover": {
+    "atiya": [
+      "apps/api/src/agent_boundary/api/routers/operations.py",
+      "apps/web/src/features/operations/nav.ts",
+      "apps/web/src/features/operations/operations.css",
+      "docs/operations/permissions/operations.md"
+    ],
+    "gulshair": [
+      "apps/api/src/agent_boundary/api/routers/evidence_read.py",
+      "apps/web/src/features/evidence/evidence.css",
+      "apps/web/src/features/evidence/nav.ts",
+      "docs/operations/permissions/evidence.md"
+    ],
+    "hamza-story": [
+      "apps/web/src/features/story/story.css"
+    ]
+  },
+  "exceptions": [
+    {
+      "branch": "infra/phase-005-1-shared-foundation",
+      "paths": [
+        "apps/web/src/app/page.tsx"
+      ],
+      "reason": "P-3 adds the story.css import to the landing page while splitting globals.css."
+    }
+  ],
+  "branch_order_note": "Branch patterns are checked in this order: atiya, gulshair, hamza-story, then hamza-agent (everything else). develop and main are integration branches and are not checked."
+}
