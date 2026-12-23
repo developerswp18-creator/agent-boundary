@@ -46,9 +46,33 @@ NF02_DISPOSABLE=1 E2E_CREDENTIALS=$PWD/.docker-data/credentials.tsv corepack pnp
 
 ## Results
 
-Pending. No run of this test has been published yet. The first CI result will be recorded here with run link, sample count, p50, p95, max, failures and reconnects.
+Metric: occurred_at-to-DOM-insertion latency (approximation). Not database commit-to-render, and not confirmed physical screen paint.
 
-NF-02 status: **not yet measured**.
+| Item | Value |
+|------|-------|
+| Source commit | `fd82a5a76dc10f74cea2d4fe659a75ef4acbb18a` |
+| Run | [GitHub Actions `web` job 158814609762](https://github.com/developerswp18-creator/agent-boundary/actions/runs/51399435900/job/158814609762), "End-to-end tests" step, `NF02 {...}` log line |
+| Environment | GitHub Actions Linux runner (`ubuntu-24.04`), Compose stack and `next start` on the same host, Chromium |
+| Same host / clock | yes |
+| Probe | `POST /v1/agents` -> `agent.registered`; first `tr[data-seq]` insertion on `/app/timeline`, `MutationObserver` + `Date.now()` |
+| Load | sequential probes, no concurrent load |
+| Warm-up probes (discarded) | 5 |
+| Attempted / successful samples | 100 / 100 |
+| Minimum | 2.7 ms |
+| p50 | 3.9 ms |
+| p95 (nearest rank) | 6.1 ms |
+| Maximum | 7.2 ms |
+| Negative samples | 0 |
+| Failed probes (POST error, not found, not rendered within 5 s) | 0 |
+| Duplicate row insertions | 0 |
+| Stream reconnects | 0 |
+| Target | p95 < 1000 ms |
+
+The latency test passed in that run, and the full end-to-end suite in the same step reported 58 passed. Values were copied from the job log by an authenticated reviewer; the per-sample list is in the run's `web-ci` artifact.
+
+NF-02 status: **approximate target met** (p95 6.1 ms against 1000 ms, occurred_at-to-DOM-insertion, one CI run, sequential probes, no load). Acceptance on exact commit-to-render latency remains **pending** (see "Not measured").
+
+Reading the numbers: all samples are far below the 2 s stream poll, so every probe was delivered by `LISTEN/NOTIFY`, not the fallback poll. One run on one runner is a single observation, not a distribution across runs or loads.
 
 ## Limitations
 
