@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { DEFAULT_RANGE, parseRange, RANGES, STORAGE_KEY, type RangeKey } from "@/lib/ranges";
 import { formatTime } from "@/lib/format";
-import { Badge, Empty, ErrorBox, Loading, stateTone } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Loading } from "@/components/ui";
+import { MetricsChart } from "@/components/operations/MetricsChart";
+import { buildStateModel, gatewayCells, latencyCells } from "@/lib/operationMetrics";
 
 type Summary = {
   range: { key: string; minutes: number; from: string; to: string; tz: string };
@@ -17,8 +19,6 @@ type Summary = {
   current: { active_tasks: number; pending_approvals: number; ledger_head: number };
 };
 type Alert = { id: string; rule: string; severity: string; message: string; state: string; created_at: string };
-
-const ms = (us: number | null) => (us === null ? "n/a" : `${(us / 1000).toFixed(1)} ms`);
 
 export default function Overview() {
   const [range, setRange] = useState<RangeKey>(DEFAULT_RANGE);
@@ -65,32 +65,31 @@ export default function Overview() {
 
       <h2>In the selected range</h2>
       <div className="grid">
-        <div className="card"><div className="muted">Tool calls ({label.toLowerCase()})</div><div className="n">{d.calls_total}</div></div>
+        <div className="card"><div className="muted">Tool calls ({label.toLowerCase()})</div><div className="n" data-testid="calls-total">{d.calls_total}</div></div>
         <div className="card"><div className="muted">Last call</div><div className="mono">{d.last_call_at ? formatTime(d.last_call_at) : "none in this range"}</div></div>
       </div>
       <h2>Call outcomes</h2>
       {d.calls_total === 0 ? <Empty>No tool calls in this range. Try a longer range, or run an agent task.</Empty> : (
-        <div className="row">{Object.entries(d.calls_by_state).map(([k, v]) => <Badge key={k} tone={stateTone(k)}>{k}: {v}</Badge>)}</div>
+        <MetricsChart model={buildStateModel(d.calls_by_state, d.calls_total)} caption={`Tool calls by outcome, ${label.toLowerCase()}`} />
       )}
 
       <h2>Call duration</h2>
-      <p className="muted">{d.latency_us.basis}. Samples: {d.latency_us.samples}.</p>
+      <p className="muted">{d.latency_us.basis}. Samples: <span data-testid="latency-samples">{d.latency_us.samples}</span>.</p>
       {d.latency_us.samples === 0 ? <Empty>No completed calls with a recorded duration in this range.</Empty> : (
         <div className="grid">
-          <div className="card"><div className="muted">p50</div><div className="n">{ms(d.latency_us.p50)}</div></div>
-          <div className="card"><div className="muted">p95</div><div className="n">{ms(d.latency_us.p95)}</div></div>
-          <div className="card"><div className="muted">p99</div><div className="n">{ms(d.latency_us.p99)}</div></div>
+          {latencyCells(d.latency_us).map((c) => <div key={c.label} className="card" data-testid={`latency-${c.label}`}><div className="muted">{c.label}</div><div className="n">{c.text}</div></div>)}
         </div>
       )}
 
-      <h2>Gateway overhead</h2>
+      <section aria-labelledby="gw-h" data-testid="gateway-overhead">
+      <h2 id="gw-h">Gateway overhead</h2>
       <p className="muted">Receive-to-dispatch time added by the gateway, separate from call duration. Scope: {d.gateway_overhead.scope}. It does not follow the time range. Samples: {d.gateway_overhead.samples}.</p>
       {d.gateway_overhead.samples === 0 ? <Empty>No calls handled by this API process yet.</Empty> : (
         <div className="grid">
-          <div className="card"><div className="muted">p50</div><div className="n">{ms(d.gateway_overhead.p50_us)}</div></div>
-          <div className="card"><div className="muted">p95</div><div className="n">{ms(d.gateway_overhead.p95_us)}</div></div>
+          {gatewayCells(d.gateway_overhead).map((c) => <div key={c.label} className="card" data-testid={`gateway-${c.label}`}><div className="muted">{c.label}</div><div className="n">{c.text}</div></div>)}
         </div>
       )}
+      </section>
 
       <h2>Open alerts</h2>
       {a.error ? <ErrorBox error={a.error} retry={() => void a.refetch()} /> : openAlerts.length === 0 ? <Empty>No open alerts.</Empty> : (
