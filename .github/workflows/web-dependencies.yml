@@ -49,16 +49,18 @@ jobs:
           pnpm licenses list --prod 2>&1 | grep -iE "monaco|fflate|noble" -A3 | head -40 || true
       - name: What the self-hosted Monaco build contains
         run: |
-          M=node_modules/.pnpm/monaco-editor@*/node_modules/monaco-editor
-          ls -d $M
-          for d in $M; do
-            echo "monaco package.json dependencies:"; node -e "console.log(JSON.stringify(require('$d/package.json').dependencies))"
-            echo "SAFE_FOR_TEMPLATES in monaco's own sources (esm, excluding the dompurify package):"
-            grep -rl "SAFE_FOR_TEMPLATES" $d/esm | head -5 || true
-            echo "min/vs layout:"; ls $d/min/vs | head -20; du -sh $d/min/vs
-            echo "dompurify copies under node_modules:"; ls -d node_modules/.pnpm/dompurify@* || true
-            echo "bundled dompurify version string in min build:"; grep -o 'DOMPurify[^;]\{0,120\}version[^;]\{0,40\}' $d/min/vs/editor/editor.main.js | head -3 || true
-          done
+          d=$(ls -d "$PWD"/node_modules/.pnpm/monaco-editor@*/node_modules/monaco-editor | head -1)
+          echo "monaco at $d"
+          node -e "console.log('deps', JSON.stringify(require('$d/package.json').dependencies))"
+          echo "--- min/vs layout"; ls "$d/min/vs" | head -30; du -sh "$d/min/vs"
+          echo "--- dompurify installed copies"; ls -d node_modules/.pnpm/dompurify@* || true
+          echo "--- does the AMD build inline DOMPurify? (files mentioning SAFE_FOR_TEMPLATES)"
+          grep -rl "SAFE_FOR_TEMPLATES" "$d/min" | head -5 || true
+          echo "--- inlined DOMPurify version strings"
+          grep -rhoE "DOMPurify[^\n]{0,40}|version:\"3\.[0-9]+\.[0-9]+\"" "$d/min" | sort | uniq -c | head -10 || true
+          echo "--- ESM imports of dompurify"
+          grep -rlE "from ['\"]dompurify" "$d/esm" | head -5 || true
+          echo "--- worker entry points in min build"; find "$d/min" -name "*worker*" | head -20
       - name: Browser support for WebCrypto SHA-256 and Ed25519
         run: |
           pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium firefox
