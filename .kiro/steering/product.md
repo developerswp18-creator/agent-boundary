@@ -10,7 +10,7 @@ This is a working hackathon prototype. It is not a mockup and not a scripted dem
 
 ## Status
 
-Phase 001 (foundation) only. **No product capability is operational yet.** Never describe a capability as working, secure, or complete in code, docs, UI copy, commits, or chat until it is implemented and its tests pass.
+The core vertical slice and the modules with completed spec tasks are implemented and verified in CI; modules 05, 07, 09, 10 and 12, a real autonomous agent and natural-language task submission are not built. Current per-module state: `docs/product/capability-status.json`; per-task state: `.kiro/specs/*/tasks.md` (counted by `scripts/task_status.py`). Never describe a capability as working, secure, or complete in code, docs, UI copy, commits, or chat until it is implemented and its tests pass. Parallel development rules: `docs/engineering/parallel-development.md`.
 
 ## Core promises (each must be proven by tests before it is claimed)
 
