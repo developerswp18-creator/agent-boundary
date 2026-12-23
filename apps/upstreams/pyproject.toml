@@ -1,13 +1,14 @@
 [project]
 name = "ab-upstreams"
 version = "0.1.0"
-description = "Project-owned upstream MCP servers (filesystem, PostgreSQL) for Agent Boundary"
+description = "Project-owned upstream MCP servers (filesystem, PostgreSQL, evidence) for Agent Boundary"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2,<3", "psycopg[binary]>=3.2"]
 
 [project.scripts]
 ab-upstream-filesystem = "ab_upstreams.filesystem_server:main"
 ab-upstream-postgres = "ab_upstreams.postgres_server:main"
+ab-upstream-evidence = "ab_upstreams.evidence_server:main"
 
 [build-system]
 requires = ["hatchling"]
