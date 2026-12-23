@@ -17,7 +17,9 @@ Not added: chart libraries (native SVG is the approved approach), `@noble/ed2551
 - `pnpm gen` (run by `dev` and `build`) executes `apps/web/scripts/copy-monaco.mjs`: it copies `node_modules/monaco-editor/min/vs` (the AMD build, about 18 MB) to `apps/web/public/monaco/vs`, writes `public/monaco/VERSION`, and skips the copy when the stamp matches. `apps/web/public/monaco/` is git-ignored, so nothing generated is committed and the tracked-files check in the `web` workflow stays clean.
 - The copy fails if the installed version differs from the pinned version, and if the build enables DOMPurify's `SAFE_FOR_TEMPLATES` (see the advisory below).
 - `@monaco-editor/loader` defaults to a jsDelivr CDN. `apps/web/src/components/monaco/setup.ts` overrides that with `/monaco/vs` before any editor mounts. The CSP (`script-src 'self'`) would block a CDN load anyway, so a misconfiguration fails closed instead of loading remote code.
-- The CSP is unchanged. Monaco's scripts, CSS and fonts are same-origin; its workers are allowed by the existing `worker-src 'self' blob:`.
+- Monaco embeds its icon font (codicon) as a `data:` URL, which the CSP's `default-src 'self'` blocks (the browser test caught this). The copy step writes each embedded font to `/monaco/vs/fonts/<sha256 prefix>.ttf` and rewrites the reference, so the CSP stays unchanged. Its JSON workers start as same-origin `blob:` workers, allowed by the existing `worker-src 'self' blob:`.
+- The shared editors set Monaco's `editContext: false`, so input uses Monaco's hidden textarea. With the browser EditContext API, automated keyboard input did not reach the model in Chromium during the spike; the textarea path is Monaco's long-standing input and screen-reader path.
+- Browser evidence (web workflow run 51325154286, `foundation.spec.ts`): 22 requests to `/monaco/vs/`, all same-origin; no request to another host; two blob workers; no CSP violation; no console error; schema marker for an unknown property; controlled update to a valid document clears markers; one typed character reaches the model and `onChange`; diff editor renders.
 
 ## Audit findings that remain
 
