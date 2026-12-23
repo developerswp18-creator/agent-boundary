@@ -1,0 +1,24 @@
+/* Operations area styles (owner: Atiya). Imported by app/app/layout.tsx after app/globals.css.
+   Use the tokens in app/globals.css (var(--...)); prefix new classes with ops-. */
+
+/* graph nodes, toolbars, split layout (moved unchanged from app/globals.css) */
+.cnode { border: 2px solid var(--line); border-radius: 8px; background: var(--ink-2); color: var(--text); font-size: 12px; line-height: 16px; padding: 10px 14px; overflow: hidden; word-break: break-word; }
+.cnode-h { font-weight: 600; }
+.cnode-l { color: var(--muted); }
+.flow { position: relative; }
+.composer-flow { height: clamp(20rem, 55vh, 36rem); }
+.topo-flow { height: clamp(24rem, 62vh, 40rem); }
+.flow-tools { position: absolute; left: 0.5rem; top: 0.5rem; z-index: 6; display: flex; flex-wrap: wrap; gap: 0.35rem; background: rgba(6, 8, 12, 0.88); border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem; }
+.flow-tools button { padding: 0.25rem 0.6rem; font-size: var(--step--1); }
+.react-flow__edge-textbg { fill: var(--ink-2); }
+.split { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) 18rem; align-items: start; }
+.details { background: var(--ink-2); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1rem; min-width: 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.8rem; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.6rem; border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.8rem 0.8rem; margin: 0.8rem 0; }
+.filters-actions { align-self: end; }
+.legend ul { list-style: none; padding: 0; display: grid; gap: 0.35rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.legend li { display: flex; align-items: center; gap: 0.5rem; }
+.swatch { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 2px solid; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+@media (max-width: 64rem) { .split { grid-template-columns: minmax(0, 1fr); } }

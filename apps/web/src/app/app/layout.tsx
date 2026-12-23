@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, setCsrf, type Me } from "@/lib/api";
 import { Denied, Loading } from "@/components/ui";
 import { allowedPath, navFor, visibleNav } from "@/lib/access";
 
-const SessionContext = createContext<Me | null>(null);
-export const useSession = () => {
-  const me = useContext(SessionContext);
-  if (!me) throw new Error("no session");
-  return me;
-};
+import { SessionContext } from "@/lib/session";
+import "@/features/operations/operations.css";
+import "@/features/evidence/evidence.css";
+
+/** Kept for existing pages that import it from "../layout". New code: import from "@/lib/session". */
+export { useSession } from "@/lib/session";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
