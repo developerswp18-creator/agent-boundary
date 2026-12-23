@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -32,7 +33,7 @@ export default function Evidence() {
       a.href = url;
       a.download = "evidence-bundle.zip";
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000); // revoking at once can cancel the download
     } catch (e) {
       setErr(`${describeError(e).title}. ${describeError(e).detail}`);
     } finally {
@@ -69,6 +70,8 @@ export default function Evidence() {
           <p className="muted">The key shown above comes from this service. To check it independently, compare it with a copy you stored earlier.</p>
         </>
       )}
+      <h2>Verify</h2>
+      <p><Link href="/app/evidence/verify">Verify a bundle in this browser</Link>. The file is checked locally and is not uploaded.</p>
     </>
   );
 }
