@@ -388,7 +388,7 @@ async def test_the_snapshot_bounds_what_the_analyst_sees(stack):
     async def act_then_list(_req):
         # New evidence on the target after the snapshot was taken.
         await stack.call(tok, "filesystem__read_file", {"path": "/public/handbook.txt"})
-        return reply(None, [("evidence__list_events", {"task_id": tid, "limit": 100})])
+        return reply(None, [("evidence__list_events", {"task_id": tid, "limit": 50})])
 
     async def record(req):
         seen["events"] = last_json(req)["events"]

@@ -188,11 +188,6 @@ class AgentService:
             raise
         except Exception:
             log.exception("agent run %s failed unexpectedly", run_id)
-            with contextlib.suppress(Exception):
-                run = await self._load(run_id)
-                if not _terminal(run["state"]):
-                    dst = S.OUTCOME_UNKNOWN if run["state"] == S.AWAITING_TOOL else S.FAILED
-                    await self._finish(run, dst, "runtime_error")
 
     async def drive(self, run_id: str) -> None:
         stop_beat = asyncio.Event()
@@ -226,6 +221,17 @@ class AgentService:
                 elif run["state"] == S.AWAITING_TOOL:
                     if await self._tool_step(run, tools, token):
                         return  # suspended for approval
+        except (LeaseLostError, asyncio.CancelledError):
+            raise
+        except Exception:
+            # End the run while this worker still holds the lease; after the release below no
+            # worker would pick it up again. A tool call that may have been sent is not guessed.
+            with contextlib.suppress(Exception):
+                run = await self._load(run_id)
+                if not _terminal(run["state"]):
+                    dst = S.OUTCOME_UNKNOWN if run["state"] == S.AWAITING_TOOL else S.FAILED
+                    await self._finish(run, dst, "runtime_error")
+            raise
         finally:
             stop_beat.set()
             with contextlib.suppress(asyncio.CancelledError, Exception):
