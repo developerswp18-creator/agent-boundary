@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import sys
 
 import jcs
 import pytest
@@ -10,6 +11,8 @@ from ab_verifier.cli import main
 from ab_verifier.verify import BundleFormatError, verify_bundle
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from helpers import build, pub_hex, write, zip_dir
+from hypothesis import given
+from hypothesis import strategies as st
 
 
 def test_valid_bundle_verifies(tmp_path):
@@ -173,3 +176,75 @@ def test_verifier_throughput_is_measured_and_reported(tmp_path, n):
     assert rep.ok and rep.events == n
     print(f"BENCH NF-03 verifier: {n} events in {dt:.2f}s = {n / dt:,.0f} events/s")
     assert n / dt > 1000
+
+
+# ---- numeric input (integers that RFC 8785 cannot represent exactly) ---------------------------
+# Classification: a number the JSON parser cannot read makes the bundle malformed (exit 2). A number
+# that parses but is not allowed in an envelope (any float, or an integer that is not exactly an
+# IEEE 754 double that canonical JSON reads back unchanged) fails verification (exit 1) at its seq.
+
+NOT_REPRESENTABLE = [2**53 + 1, -(2**53 + 1), 2**63, 10**30]
+
+
+@pytest.mark.parametrize("value", NOT_REPRESENTABLE)
+def test_unrepresentable_integer_is_reported_not_raised(tmp_path, value):
+    rep = verify_bundle(write(tmp_path, build(payloads={4: {"n": value}})))
+    assert not rep.ok
+    assert rep.first_failure.seq == 4
+    assert rep.first_failure.reason == "integer not representable in canonical JSON"
+
+
+def test_cli_reports_unrepresentable_integer_with_exit_1(tmp_path, capsys):
+    bundle = write(tmp_path, build(payloads={4: {"n": [1, {"deep": 2**63}]}}))
+    assert main([str(bundle), "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    assert report["first_failure"] == {"seq": 4,
+                                       "reason": "integer not representable in canonical JSON"}
+
+
+def test_unrepresentable_sequence_number_is_reported_at_that_sequence(tmp_path):
+    parts = build()
+    parts["events"][2]["envelope"]["seq"] = 2**53 + 1
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 2**53 + 1
+    assert rep.first_failure.reason == "integer not representable in canonical JSON"
+
+
+@pytest.mark.parametrize("value", [2**53, -(2**53), 2**53 + 2, 10**21, 2**1023])
+def test_large_integers_that_canonical_json_represents_still_verify(tmp_path, value):
+    rep = verify_bundle(write(tmp_path, build(payloads={4: {"n": value}})))
+    assert rep.ok, rep.first_failure
+
+
+@pytest.mark.parametrize("value", [1.0, 1.5, float("nan"), float("inf")])
+def test_floats_are_still_reported_as_floats(tmp_path, value):
+    rep = verify_bundle(write(tmp_path, build(payloads={4: {"n": value, "big": 2**63}})))
+    assert not rep.ok and rep.first_failure.seq == 4
+    assert rep.first_failure.reason == "float in envelope"
+
+
+def test_integer_too_long_to_parse_makes_the_bundle_malformed(tmp_path, capsys):
+    limit = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)  # building the input needs more than Python's default 4300 digits
+    try:
+        bundle = write(tmp_path, build(payloads={4: {"n": 10**4300}}))
+    finally:
+        sys.set_int_max_str_digits(limit)
+    with pytest.raises(BundleFormatError, match=r"events\.jsonl line 4: invalid JSON"):
+        verify_bundle(bundle)
+    assert main([str(bundle)]) == 2
+
+
+def test_unrepresentable_checkpoint_field_fails_the_signature_check(tmp_path):
+    parts = build()
+    parts["cps"][0]["body"]["seq_through"] = 2**53 + 1
+    rep = verify_bundle(write(tmp_path, parts))
+    assert not rep.ok and rep.first_failure.seq == 2**53 + 1
+    assert rep.first_failure.reason == "checkpoint signature invalid"
+
+
+@given(st.integers(min_value=-(2**53), max_value=2**53))
+def test_canonical_json_writes_every_integer_up_to_2_53_exactly(value):
+    # The verifier skips the library check for these magnitudes; this pins that assumption.
+    assert jcs.canonicalize(value) == str(value).encode()

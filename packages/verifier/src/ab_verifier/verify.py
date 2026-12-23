@@ -20,6 +20,9 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 GENESIS_PREFIX = b"agent-boundary/ledger/v1/"
+# Every integer of at most this magnitude is an exact IEEE 754 double that canonical JSON writes
+# digit for digit, so only larger integers need the canonicalizer's own check.
+_EXACT_INT_LIMIT = 2**53
 REQUIRED_FILES = ("events.jsonl", "checkpoints.jsonl", "keys.json")
 
 
@@ -72,6 +75,31 @@ def _has_float(v: Any) -> bool:
         return any(_has_float(x) for x in v)
     if isinstance(v, dict):
         return any(_has_float(x) for x in v.values())
+    return False
+
+
+def _non_canonical_int(v: Any) -> bool:
+    """True if ``v`` contains an integer that RFC 8785 cannot represent exactly.
+
+    JSON numbers are IEEE 754 doubles (RFC 8785 section 3.1). ``jcs`` refuses an integer that is
+    not exactly a double or whose canonical text would not read back as the same integer, instead
+    of rounding it. Such a value parses, so it is a verification failure (exit 1), not malformed
+    input. Only the single-number canonicalization is guarded, so other errors stay visible.
+    """
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        if -_EXACT_INT_LIMIT <= v <= _EXACT_INT_LIMIT:
+            return False
+        try:
+            jcs.canonicalize(v)
+        except ValueError:
+            return True
+        return False
+    if isinstance(v, list):
+        return any(_non_canonical_int(x) for x in v)
+    if isinstance(v, dict):
+        return any(_non_canonical_int(x) for x in v.values())
     return False
 
 
@@ -166,6 +194,9 @@ def verify_bundle(
             continue
         if _has_float(env):
             rep.fail(seq, "float in envelope")
+            continue
+        if _non_canonical_int(env):
+            rep.fail(seq, "integer not representable in canonical JSON")
             continue
         recomputed = hashlib.sha256(prev + jcs.canonicalize(env)).digest()
         if recomputed != claimed:
