@@ -1,0 +1,92 @@
+name: web-dependencies
+
+# Maintenance workflow for the web dependency set. It never commits anything.
+#  - prints registry metadata (license, peers, deprecation) for candidate packages,
+#  - regenerates pnpm-lock.yaml from package.json and uploads it as an artifact,
+#  - reports WebCrypto support (SHA-256, Ed25519) in the Playwright browsers.
+# Run by pushing to a `deps/**` branch or manually. A person reviews the artifact and commits the lockfile.
+on:
+  push:
+    branches: ["deps/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Registry metadata for candidate packages
+        run: |
+          for spec in monaco-editor@0.58.0 @monaco-editor/react@4.7.0 @monaco-editor/loader fflate @noble/ed25519 @noble/curves; do
+            echo "=== $spec"
+            pnpm view "$spec" name version license peerDependencies dependencies deprecated engines dist.unpackedSize 2>&1 | head -30 || true
+          done
+      - name: Resolve lockfile from package.json (no install)
+        run: |
+          pnpm install --lockfile-only --no-frozen-lockfile
+          cp pnpm-lock.yaml /tmp/pnpm-lock.resolved.yaml
+          git diff --stat -- pnpm-lock.yaml | tail -3 || true
+      - name: Frozen install must succeed with the resolved lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Audit production dependencies
+        run: pnpm audit --prod 2>&1 | tee pnpm-audit.log
+        continue-on-error: true
+      - name: Installed versions
+        run: |
+          pnpm --filter @agent-boundary/web list --depth 0 2>&1 | tee installed.txt
+          pnpm licenses list --prod 2>&1 | grep -iE "monaco|fflate|noble" -A3 | head -40 || true
+      - name: Browser support for WebCrypto SHA-256 and Ed25519
+        run: |
+          pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium firefox webkit
+          cd apps/web
+          cat > probe-webcrypto.mjs <<'JS'
+          import { chromium, firefox, webkit } from "@playwright/test";
+          const html = "<!doctype html><title>p</title>";
+          for (const [name, t] of [["chromium", chromium], ["firefox", firefox], ["webkit", webkit]]) {
+            let out;
+            try {
+              const b = await t.launch();
+              const page = await b.newPage();
+              await page.route("http://localhost/**", (r) => r.fulfill({ contentType: "text/html", body: html }));
+              await page.goto("http://localhost/probe");
+              out = await page.evaluate(async () => {
+                const r = { version: navigator.userAgent, secure: window.isSecureContext, sha256: false, ed25519: false, ed25519Verify: false };
+                try { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("abc")); r.sha256 = [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("") === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"; } catch (e) { r.sha256Error = String(e); }
+                try {
+                  const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+                  r.ed25519 = true;
+                  const msg = new TextEncoder().encode("m");
+                  const sig = await crypto.subtle.sign({ name: "Ed25519" }, kp.privateKey, msg);
+                  const raw = await crypto.subtle.exportKey("raw", kp.publicKey);
+                  const pub = await crypto.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]);
+                  r.ed25519Verify = await crypto.subtle.verify({ name: "Ed25519" }, pub, sig, msg);
+                } catch (e) { r.ed25519Error = String(e); }
+                return r;
+              });
+              await b.close();
+            } catch (e) { out = { error: String(e) }; }
+            console.log("WEBCRYPTO", name, JSON.stringify(out));
+          }
+          JS
+          node probe-webcrypto.mjs
+          rm probe-webcrypto.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-dependencies
+          path: |
+            /tmp/pnpm-lock.resolved.yaml
+            pnpm-audit.log
+            installed.txt
