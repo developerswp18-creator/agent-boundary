@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "gen": "node scripts/gen-capabilities.mjs",
+    "gen": "node scripts/gen-capabilities.mjs && node scripts/copy-monaco.mjs",
     "dev": "pnpm gen && next dev",
     "build": "pnpm gen && next build",
     "start": "next start",
