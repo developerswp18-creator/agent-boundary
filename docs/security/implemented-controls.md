@@ -84,3 +84,14 @@ NF-02 (event to browser latency) and NF-03 (verifier throughput) are not measure
 - Off by default; the configuration endpoint never returns the key (`test_config_is_honest_when_the_agent_is_disabled`).
 
 **Known gaps:** live-model behaviour is not verified (AG-12 pending the owner's key). Prompt injection through tool output can mislead the model's answer but cannot widen what the gateway allows. In the compose stack the key is a container environment variable.
+
+## Phase 005.4 additions (security analyst)
+
+- The analyst reads evidence only through the gateway, under its own task grant naming the six `evidence__*` tools, one task id and one snapshot sequence; the evaluator denies anything else (`task_outside_grant`, `sequence_outside_grant`) (`test_grant_check_scopes_task_and_snapshot`, `test_investigation_produces_validated_findings`).
+- No operator can obtain an evidence grant or a task for the analyst identity (`test_evidence_tools_are_reserved_for_the_analyst`, `test_evidence_grants_are_reserved_for_the_analyst`).
+- The evidence upstream connects as `ab_evidence`, read-only, with SELECT on evidence tables only (`test_evidence_role_is_provisioned_read_only`), and returns no operator identities, notes or argument values (`test_payloads_drop_people_written_fields_and_secrets`, `test_call_arguments_are_reduced_to_their_shape`).
+- Injected instructions in stored evidence change nothing: out-of-grant attempts are refused by the runner or denied by the gateway, and nothing is written (`test_the_analyst_cannot_act_outside_its_grant`).
+- Every citation is validated within scope; out-of-scope and unknown references are reported identically (`test_investigation_produces_validated_findings`, `test_the_snapshot_bounds_what_the_analyst_sees`).
+- Investigations are isolated per requester (`test_investigations_are_isolated_between_operators`), idempotent and single while live (`test_duplicates_concurrency_and_cancel`).
+
+**Known gaps:** live-model quality is unverified. Validation proves existence, scope and retrieval of cited records, not the correctness of interpretations. The operator's question is sent to the provider.

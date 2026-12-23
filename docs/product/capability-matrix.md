@@ -15,7 +15,7 @@ State means verified implementation. The machine-readable source of truth is [`c
 | 09 | Boundary Verification Laboratory | P1 | No. CI property tests exist from the start | 01, 02, 04 | not yet written | not started |
 | 10 | Execution Replay and Policy Time Machine | P1 | No. Decision inputs are stored so replay is possible | 04, 11 | not yet written | not started |
 | 11 | Cryptographic Evidence Vault | P1 (slice minimum) | Hash chain, signed checkpoints, export, standalone verifier | none | `evidence-vault` | backend verified |
-| 12 | Restricted AI Security Analyst | P2 | No | 01, 11, model provider (needs approval) | not yet written | not started |
+| 12 | Restricted AI Security Analyst | P2 | No | 01, 11, model provider (needs approval) | `security-analyst` | in progress: implemented and CI-tested with a scripted model, off by default; live model not verified |
 | N | Cinematic narrative site | P0 parallel track | No (separate app route) | design system | `landing-narrative` | in progress |
 | S | Core vertical slice (integration spec) | slice | Yes | all slice modules | `core-slice` | verified in CI (38 of 38 tasks) |
 

@@ -93,7 +93,7 @@ Per run: `AB_AGENT_MAX_MODEL_REQUESTS`, `AB_AGENT_MAX_TOOL_CALLS`, `AB_AGENT_MAX
 
 `GET /v1/agent-runs/config` reports whether runs can start and why not, without credentials. The key is listed in `runtime_config.secret_values`, and `gsk_...` and `sk-...` shapes are masked by the log filter and in stored text.
 
-The compose file passes the variables above from `.docker-data/env` (gitignored, mode 0600). In compose, `AB_AGENT_API_KEY` is a container environment variable, so anyone who can run `docker inspect` on the host can read it. That is acceptable for a local stack; a shared deployment should mount a key file and use `AB_AGENT_API_KEY_FILE`.
+The compose file passes the variables above from `.docker-data/env` (gitignored, mode 0600). Preferred since phase 005.4: set `AB_AGENT_API_KEY_SECRET_FILE` to a host file holding only the key; compose mounts it as a Docker secret at `/run/secrets/agent_api_key` and the API reads it through `AB_AGENT_API_KEY_FILE`, so the key is not a container environment variable ([security-analyst.md](security-analyst.md) section 5). `AB_AGENT_API_KEY` still works, but `docker inspect` shows it.
 
 ## 3. Local setup with a GroqCloud key (WSL)
 
