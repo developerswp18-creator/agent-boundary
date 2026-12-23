@@ -61,6 +61,14 @@ jobs:
           echo "--- ESM imports of dompurify"
           grep -rlE "from ['\"]dompurify" "$d/esm" | head -5 || true
           echo "--- worker entry points in min build"; find "$d/min" -name "*worker*" | head -20
+          echo "--- loader.js present?"; ls -la "$d/min/vs/loader.js" "$d/min/vs/editor/editor.main.js" "$d/min/vs/editor.js" 2>&1
+          echo "--- top-level files"; ls "$d/min/vs" | grep -v -E "^[a-z0-9]+-[A-Za-z0-9_-]{8}\.js$" | head -40
+          echo "--- head of min/vs/editor/editor.main.js"; head -c 600 "$d/min/vs/editor/editor.main.js"; echo
+          echo "--- SAFE_FOR_TEMPLATES set to true anywhere?"; grep -oE "SAFE_FOR_TEMPLATES:[^,}]{0,10}" "$d/min/vs/editor-"*.js | sort | uniq -c | head
+          echo "--- DOMPurify config objects passed by monaco"; grep -oE "sanitize\([^)]{0,30},\{[^}]{0,200}\}" "$d/min/vs/editor-"*.js | head -5
+          echo "--- vendored dompurify version"; grep -oE "version=\"3\.[0-9.]+\"|\.version=\"[0-9.]+\"" "$d/min/vs/editor-"*.js | head -3
+          L=$(ls -d "$PWD"/node_modules/.pnpm/@monaco-editor+loader@*/node_modules/@monaco-editor/loader | head -1)
+          echo "--- @monaco-editor/loader config defaults and script injection"; grep -rnE "cdn.jsdelivr|vs/loader|require.config|paths" "$L/lib/es/" | head -20
       - name: Browser support for WebCrypto SHA-256 and Ed25519
         run: |
           pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium firefox
