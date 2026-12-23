@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TestCaseTable, type TestReport } from "@/features/policy/TestCaseTable";
 import { describe, expect, it } from "vitest";
 import { initialState, isDirty, planSave, reducer, sameDocument, type EditorState, type Source } from "@/lib/policyEditor";
 
@@ -87,5 +90,34 @@ describe("policy editor state", () => {
   it("sameDocument compares parsed values", () => {
     expect(sameDocument('{"a":1}', '{ "a": 1 }')).toBe(true);
     expect(sameDocument('{"a":1}', '{"a":2}')).toBe(false);
+  });
+});
+
+describe("saved case results", () => {
+  const markup = (report: TestReport) => renderToStaticMarkup(createElement(TestCaseTable, { report }));
+
+  it("keeps the expected and actual decisions distinct and uses the returned per-case status", () => {
+    const html = markup({
+      evaluator_version: "unit-fixture", status: "failed", total: 2, failed: 1,
+      results: [
+        { name: "read <public>", expected: "allow", actual: "deny", passed: false, reasons: [{ code: "blocked" }] },
+        { name: "hold", expected: "require_approval", actual: "require_approval", passed: true, reasons: [] },
+      ],
+    });
+    expect(html).toContain('aria-label="Saved policy test results"');
+    expect(html).toContain("1 of 2 cases passed");
+    const rows = html.split("</thead>")[1]!.split("</tr>");
+    expect(rows[0]).toMatch(/read &lt;public&gt;.*>allow<.*>deny<.*>Failed</);
+    expect(rows[0]).toContain("blocked");
+    expect(rows[1]).toMatch(/>hold<.*>require_approval<.*>require_approval<.*>Passed</);
+  });
+
+  it("marks an empty suite as untested and never presents a success badge", () => {
+    const html = markup({
+      evaluator_version: "unit-fixture", status: "not_tested", total: 0, failed: 0, results: [],
+    });
+    expect(html).toContain("Not tested");
+    expect(html).not.toContain("Passed");
+    expect(html).not.toContain("<table");
   });
 });
