@@ -17,6 +17,9 @@ dependencies = [
   "jsonschema>=4.22",
   "argon2-cffi>=23",
   "prometheus-client>=0.20",
+  "opentelemetry-api>=1.40,<2",
+  "opentelemetry-sdk>=1.40,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.40,<2",
   "ab-verifier",
   "ab-upstreams",
 ]
