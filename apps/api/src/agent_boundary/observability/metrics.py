@@ -30,3 +30,9 @@ UPSTREAM_STATE = Gauge("ab_upstream_state", "1 for the upstream's current connec
                        ["upstream", "state"], registry=REGISTRY)
 TOOL_QUARANTINED = Gauge("ab_tool_quarantined", "1 if the tool is quarantined", ["tool"],
                          registry=REGISTRY)
+ANALYST_REQUESTS = Counter("ab_analyst_requests_total",
+                           "Security analyst investigations by outcome", ["result"],
+                           registry=REGISTRY)
+ANALYST_CITATIONS = Counter("ab_analyst_citations_total",
+                            "Analyst evidence references by validation status", ["status"],
+                            registry=REGISTRY)

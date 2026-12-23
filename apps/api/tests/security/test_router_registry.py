@@ -33,7 +33,7 @@ def _inside(path: str, prefixes: tuple[str, ...]) -> bool:
 
 def test_every_feature_router_is_registered_with_the_app(app):
     names = [n for n, _ in ROUTERS]
-    assert names == ["operations", "evidence", "agent"]
+    assert names == ["operations", "evidence", "agent", "analyst"]
     assert set(PREFIXES) == set(names)
     declared = set(route_declarations(app.api))
     for _name, router in ROUTERS:

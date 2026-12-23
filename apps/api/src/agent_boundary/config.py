@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -61,6 +61,30 @@ class Settings(BaseSettings):
     otel_service_name: str = Field(default="agent-boundary-api", max_length=64)
     otel_max_queue: int = Field(default=2048, gt=0, le=100_000)
     otel_export_timeout_s: float = Field(default=5.0, gt=0, le=60)
+    # Agent runtime (agent/). Off until the owner enables it and configures a provider.
+    agent_enabled: bool = False
+    agent_provider: str = Field(default="openai-compatible", pattern=r"^(openai-compatible|groq)$")
+    agent_base_url: str | None = None   # e.g. https://api.groq.com/openai/v1
+    agent_model: str | None = Field(default=None, max_length=128)
+    agent_api_key: SecretStr | None = None
+    agent_api_key_file: Path | None = None
+    agent_gateway_url: str = "http://127.0.0.1:8000"  # this API's own /mcp endpoint
+    agent_max_model_requests: int = Field(default=8, gt=0, le=64)
+    agent_max_tool_calls: int = Field(default=6, gt=0, le=64)
+    agent_max_duration_s: int = Field(default=1800, gt=0, le=86400)
+    agent_request_timeout_s: float = Field(default=60.0, gt=0, le=300)
+    agent_max_retries: int = Field(default=2, ge=0, le=5)
+    agent_max_backoff_s: float = Field(default=20.0, gt=0, le=120)
+    agent_max_completion_tokens: int = Field(default=1024, gt=0, le=32768)
+    agent_max_response_bytes: int = Field(default=1_000_000, gt=0, le=8_000_000)
+    agent_max_tool_result_chars: int = Field(default=4000, gt=0, le=100_000)
+    agent_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    agent_reasoning_effort: str | None = Field(default="low", pattern=r"^(low|medium|high)$")
+    agent_concurrency: int = Field(default=4, gt=0, le=64)
+    agent_poll_s: float = Field(default=1.0, gt=0, le=60)
+    agent_lease_s: float = Field(default=45.0, gt=5, le=600)
+    # Security analyst (services/analyst.py): evidence results passed to the model per call.
+    analyst_max_tool_result_chars: int = Field(default=8000, gt=0, le=100_000)
     # Proxies (IPs or CIDRs) whose X-Forwarded-For is trusted for the client address.
     trusted_proxies: list[str] = Field(default_factory=list)
     alert_denial_threshold: int = Field(default=5, gt=0)

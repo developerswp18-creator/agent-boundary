@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy import text
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from agent_boundary.agent.runner import AgentService
 from agent_boundary.api.routers import ROUTERS
 from agent_boundary.api.routes import router
 from agent_boundary.api.stream import EventHub
@@ -52,6 +53,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     gateway = Gateway(db, settings, pool)
     mcp_asgi, mcp_inner = build_mcp_asgi(gateway, db, settings)
     hub = EventHub(db)
+    agents = AgentService(db, settings)
     stop = asyncio.Event()
 
     async def start_upstream(name: str, command: str, args: list[str], env_names: list[str]
@@ -117,7 +119,8 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
         hub.start()
         bg = [asyncio.create_task(evidence.checkpoint_loop(
                   db, signer, settings.checkpoint_every, settings.checkpoint_idle_s, stop)),
-              asyncio.create_task(sweeper()), asyncio.create_task(alert_loop())]
+              asyncio.create_task(sweeper()), asyncio.create_task(alert_loop()),
+              asyncio.create_task(agents.loop(stop))]
         async with mcp_inner.router.lifespan_context(mcp_inner):
             for name, command, args, env_names in rows:
                 await start_upstream(name, command, list(args), list(env_names))
@@ -142,6 +145,7 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     api.state.pool = pool
     api.state.gateway = gateway
     api.state.hub = hub
+    api.state.agents = agents
     if settings.session_secret_file is not None:
         # Shared by every worker and kept across restarts (security.load_shared_secret).
         api.state.csrf_secret = security.load_shared_secret(settings.session_secret_file)

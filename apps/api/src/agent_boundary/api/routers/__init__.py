@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from agent_boundary.api.routers import agent, evidence_read, operations
+from agent_boundary.api.routers import agent, analyst, evidence_read, operations
 
 # Order is the registration order after api/routes.py. Core routes always win on equal paths,
 # which the registry test forbids anyway.
@@ -24,6 +24,7 @@ ROUTERS: list[tuple[str, APIRouter]] = [
     ("operations", operations.router),
     ("evidence", evidence_read.router),
     ("agent", agent.router),
+    ("analyst", analyst.router),
 ]
 
 # Namespaces per area. A path belongs to an area if it equals a prefix or starts with prefix + "/"
@@ -33,6 +34,7 @@ PREFIXES: dict[str, tuple[str, ...]] = {
     "evidence": ("/v1/replay", "/v1/lab", "/v1/evidence/checkpoints", "/v1/evidence/events",
                  "/v1/evidence/verifications"),
     "agent": ("/v1/agent-runs",),
+    "analyst": ("/v1/investigations",),
 }
 
 # Areas whose routes must not change state.

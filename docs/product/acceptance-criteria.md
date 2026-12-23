@@ -213,6 +213,23 @@ Single source of truth for acceptance criteria. Module specs in `.kiro/specs/` r
 | ST-07 | The overview shall offer validated time ranges (15m, 1h, 6h, 24h, 7d), label the range in UTC, separate current from historical figures and call duration from gateway overhead, and keep prior data visible with a notice when a refresh fails. | I | P0 |
 | ST-08 | Operational pages shall not overflow horizontally at 1366x768, 1440x900, 1920x1080, tablet, mobile and 200% zoom, shall keep sign-out reachable, and shall show errors in plain language. | E | P0 |
 
+## AG: Agent runtime (phase 005.3)
+
+| ID | Criterion | Method | Priority |
+|----|-----------|--------|----------|
+| AG-01 | The agent runner shall act only as an MCP client of the governed `/mcp` gateway with a task token minted for the run's claim, shall offer the model only the tools the gateway lists for the task, and shall never send the model task tokens, sessions, database strings or provider keys. | I | P0 |
+| AG-02 | When the model requests an allowed tool call, the system shall execute it through the gateway, return the redacted and size-bounded result to the model, and complete the run with the model's answer, linking each step to its gateway call record. | I | P0 |
+| AG-03 | When the gateway denies a model-requested call, the upstream shall not be called, the model shall receive only the denial code and message, and restricted data shall not reach the model or the answer. | I | P0 |
+| AG-04 | When the gateway answers `approval_required`, the run shall wait in `awaiting_approval` without acting; after a human approval the identical call shall execute exactly once and consume the approval; a rejection or expiry shall be reported to the model and nothing shall execute. | I | P0 |
+| AG-05 | Only the operator who issued a task shall start a run on it; start shall be idempotent per key; at most one run per task shall be live; cancel shall be limited to the run's operator or an admin; task issuers shall see only their own runs. | I | P0 |
+| AG-06 | The run shall stop at its model request limit, tool call limit (then asking for a final text answer), duration limit and the task's budget, revocation and expiry, each with a recorded code. | I | P0 |
+| AG-07 | Every run step shall be recorded as ledger events carrying `run_id`, without objective or answer text, tool output, tokens or keys; spans shall link the run to the gateway call through W3C trace context. | I | P0 |
+| AG-08 | Model tool requests naming unknown tools, carrying non-JSON or schema-invalid arguments, or exceeding the per-reply limit shall be refused before the gateway, using no task budget. | U | P0 |
+| AG-09 | If a worker stops while a tool call is in flight, the run shall end `outcome_unknown` and the call shall not be repeated; a run lost while waiting for the model shall be resumed at most twice. | I | P0 |
+| AG-10 | The provider adapter shall send OpenAI-compatible function-tool requests (GroqCloud: `include_reasoning=false`), retry only model requests on 429, 5xx, timeouts, network errors and malformed or empty replies within configured bounds, refuse redirects and oversized responses, and report fixed error codes without provider bodies or keys. | U | P0 |
+| AG-11 | The runtime shall be disabled by default; the configuration endpoint and the UI shall state why runs cannot start without revealing credentials, and starting a run shall be refused until the owner configures a provider. | E | P0 |
+| AG-12 | With a real model configured by the owner, the documented demo objectives shall produce the expected allowed, denied and approval-required outcomes within the verification budget (procedure: `docs/engineering/agent-runtime.md` section 4). | L | P1 |
+
 ## Non-functional targets
 
 Targets are design goals to be measured. A missed target triggers a design review. It is never silently relaxed or claimed.

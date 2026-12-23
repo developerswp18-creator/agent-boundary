@@ -107,11 +107,19 @@ def app_password(env: Mapping[str, str] | None = None) -> str:
     return pw
 
 
+def evidence_password(env: Mapping[str, str] | None = None) -> str | None:
+    """Password for the read-only ``ab_evidence`` role (``AB_EVIDENCE_DB_PASSWORD`` or
+    ``AB_EVIDENCE_DB_PASSWORD_FILE``). None leaves the role without a login."""
+    env = os.environ if env is None else env
+    return _read(env, "AB_EVIDENCE_DB_PASSWORD")
+
+
 def secret_values(env: Mapping[str, str] | None = None) -> list[str]:
     """Configured secret values, used only to scrub them from messages."""
     env = os.environ if env is None else env
     names = ("AB_APP_DB_PASSWORD", "AB_DB_PASSWORD", "POSTGRES_PASSWORD", "AB_OWNER_DB_PASSWORD",
-             "AB_UPSTREAM_DB_PASSWORD", "AB_ADMIN_PASSWORD", "AB_METRICS_TOKEN")
+             "AB_UPSTREAM_DB_PASSWORD", "AB_ADMIN_PASSWORD", "AB_METRICS_TOKEN",
+             "AB_AGENT_API_KEY", "AB_EVIDENCE_DB_PASSWORD")
     return [v for n in names if (v := env.get(n)) and len(v) >= 4]
 
 
