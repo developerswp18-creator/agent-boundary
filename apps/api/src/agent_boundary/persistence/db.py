@@ -19,7 +19,7 @@ class Database:
         """A transaction. Commits on success, rolls back on any exception."""
         from agent_boundary.observability import tracing
 
-        with tracing.span("db.transaction", child_only=True):
+        with tracing.child_span("db.transaction"):
             async with self.engine.begin() as conn:
                 yield conn
 

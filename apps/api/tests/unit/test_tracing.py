@@ -59,7 +59,7 @@ def test_errors_are_classified_by_type_without_the_message(spans):
 
 
 def test_child_only_spans_never_start_a_trace(spans):
-    with tracing.span("db.transaction", child_only=True) as s:
+    with tracing.child_span("db.transaction") as s:
         assert not s.is_recording()
     assert spans.get_finished_spans() == ()
 

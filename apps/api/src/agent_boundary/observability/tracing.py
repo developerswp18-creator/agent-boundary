@@ -118,12 +118,22 @@ def enabled() -> bool:
 
 
 @contextlib.contextmanager
-def span(name: str, child_only: bool = False, **attrs: Any) -> Iterator[Span]:
-    """A child of the current span. Errors are recorded by type name, then re-raised.
+def span(name: str, **attrs: Any) -> Iterator[Span]:
+    """A child of the current span (or a new trace). Errors are recorded by type name only."""
+    with _span(name, False, attrs) as s:
+        yield s
 
-    ``child_only`` spans are created only inside an existing trace, so background loops do not
-    start a new trace for every database transaction.
-    """
+
+@contextlib.contextmanager
+def child_span(name: str, **attrs: Any) -> Iterator[Span]:
+    """Like ``span``, but only inside an existing trace, so background loops do not start a new
+    trace for every database transaction."""
+    with _span(name, True, attrs) as s:
+        yield s
+
+
+@contextlib.contextmanager
+def _span(name: str, child_only: bool, attrs: dict[str, Any]) -> Iterator[Span]:
     if child_only and not trace.get_current_span().get_span_context().is_valid:
         yield trace.INVALID_SPAN
         return

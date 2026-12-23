@@ -59,8 +59,8 @@ async def append(
         return []
     from agent_boundary.observability import tracing
 
-    with tracing.span("ledger.append", child_only=True,
-                      **{"ab.events": len(events), "ab.event_type": events[0].type}):
+    attrs = {"ab.events": len(events), "ab.event_type": events[0].type}
+    with tracing.child_span("ledger.append", **attrs):
         return await _append(conn, events, clock)
 
 

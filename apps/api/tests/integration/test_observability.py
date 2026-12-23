@@ -125,7 +125,10 @@ async def test_metrics_endpoint_reports_the_gateway_metrics_with_real_values(sta
     assert value(r'^ab_upstream_call_seconds_count\{upstream="filesystem"\} (\S+)') >= 1
     assert value(r'^ab_gateway_overhead_seconds_count (\S+)') >= 1
     assert value(r'^ab_policy_decision_seconds_count\{phase="pre"\} (\S+)') >= 1
-    assert value(r'^ab_upstream_state\{upstream="filesystem",state="ready"\} (\S+)') == 1
-    assert value(r'^ab_upstream_state\{upstream="filesystem",state="down"\} (\S+)') == 0
+    def state(s: str) -> float:  # label order in the exposition is not part of the contract
+        return value(rf'^ab_upstream_state\{{(?=[^}}]*upstream="filesystem")(?=[^}}]*state="{s}")'
+                     r'[^}]*\} (\S+)')
+
+    assert state("ready") == 1 and state("down") == 0
     assert value(r'^ab_tool_quarantined\{tool="filesystem__read_file"\} (\S+)') == 0
     assert value(r'^ab_ledger_length (\S+)') > 0
