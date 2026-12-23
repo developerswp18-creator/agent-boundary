@@ -118,7 +118,10 @@
         "apps/web/src/app/app/agents/**",
         "apps/web/tests/e2e/operations-*.spec.ts",
         "apps/web/tests/e2e/latency.spec.ts",
-        "docs/performance/nf02-latency.md"
+        "docs/performance/nf02-latency.md",
+        "apps/web/src/components/operations/**",
+        "apps/web/src/lib/operationMetrics.ts",
+        "apps/web/tests/unit/operationMetrics.test.ts"
       ]
     },
     "gulshair": {
