@@ -155,6 +155,7 @@ async def create(db: Database, settings: Settings, op: Operator, *, target_kind:
             " WHERE t.id = CAST(:t AS uuid)"), {"t": scope_task})).one_or_none()
         if task is None or not _may_read_task(op, task[0]) or task[1] == RESERVED_AGENT:
             raise AnalystError("target_not_found", status=404)
+        assert scope_task is not None
         live = (await conn.execute(text(
             "SELECT i.id::text FROM investigations i JOIN agent_runs r ON r.id = i.run_id WHERE"
             " r.created_by = CAST(:o AS uuid) AND i.scope_task_id = CAST(:t AS uuid) AND r.state"

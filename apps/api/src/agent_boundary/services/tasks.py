@@ -85,9 +85,9 @@ async def create_task(
         resp = await insert_task(conn, operator_id, agent_id, agent, objective, grant, pol.id)
         token = security.new_token(security.TASK_TOKEN_PREFIX)
         await conn.execute(
-            text("INSERT INTO task_tokens (task_id, token_hash, expires_at) VALUES"
-                 " (CAST(:t AS uuid), :h, CAST(:e AS timestamptz) + interval '1 day')"),
-            {"t": resp["task_id"], "h": security.token_digest(token), "e": resp["expires_at"]})
+            text("INSERT INTO task_tokens (task_id, token_hash, expires_at) SELECT id, :h,"
+                 " expires_at + interval '1 day' FROM tasks WHERE id = CAST(:t AS uuid)"),
+            {"t": resp["task_id"], "h": security.token_digest(token)})
         await conn.execute(
             text("INSERT INTO idempotency_keys (operator_id, key, request_hash, response)"
                  " VALUES (CAST(:o AS uuid), :k, :r, CAST(:resp AS jsonb))"),
