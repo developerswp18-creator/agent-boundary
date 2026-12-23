@@ -18,14 +18,36 @@ services:
       retries: 20
     volumes: [pgdata:/var/lib/postgresql/data]
 
+  migrate:
+    # One-shot initialization with the database owner role: migrations, the ab_app login and the
+    # synthetic fixtures. It is the only service that receives POSTGRES_PASSWORD; it exits when
+    # done and the api starts only after it succeeded.
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.api
+    entrypoint: ["migrate-entrypoint.sh"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run infra/dev-up.sh}
+      AB_APP_DB_PASSWORD: ${AB_APP_DB_PASSWORD:?}
+      AB_UPSTREAM_DB_PASSWORD: ${AB_UPSTREAM_DB_PASSWORD:?}
+      AB_DB_HOST: postgres
+      AB_DB_NAME: ab
+      AB_FIXTURES_ROOT: /data/fixtures
+    networks: [internal]
+    volumes: [apidata:/data]
+    restart: "no"
+
   api:
     build:
       context: ..
       dockerfile: infra/docker/Dockerfile.api
     depends_on:
       postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      # No owner password here: the api runs as ab_app only (migrations run in `migrate`).
       AB_APP_DB_PASSWORD: ${AB_APP_DB_PASSWORD:?}
       AB_UPSTREAM_DB_PASSWORD: ${AB_UPSTREAM_DB_PASSWORD:?}
       AB_METRICS_TOKEN: ${AB_METRICS_TOKEN:?}
@@ -35,6 +57,7 @@ services:
       AB_DB_NAME: ab
       AB_DB_USER: ab_app
       AB_SIGNING_KEY_FILE: /data/signing.key
+      AB_SESSION_SECRET_FILE: /data/session.secret
       AB_FIXTURES_ROOT: /data/fixtures
       AB_UPSTREAM_LOG: /data/upstream.log
       AB_SECURE_COOKIES: "false"
