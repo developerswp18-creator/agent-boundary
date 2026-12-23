@@ -56,7 +56,8 @@ test("Monaco loads from this origin, validates against the server schema, and th
   await page.locator(".monaco-editor").first().click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("[");
-  await expect(page.getByTestId("monaco-length")).toHaveText("2");
+  const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
+  await expect(page.getByTestId("monaco-length"), `focused element: ${focused}`).toHaveText("2");
   await expect(page.getByTestId("monaco-markers")).toContainText(/object/i, { timeout: 30_000 });
   const csp = await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
   violations.push(...csp);

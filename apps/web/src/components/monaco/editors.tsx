@@ -12,6 +12,13 @@ import { ensureMonaco, jsonDiagnostics, type JsonSchemaBinding } from "./setup";
 
 ensureMonaco();
 
+/**
+ * Input through Monaco's hidden textarea instead of the browser EditContext API. The textarea
+ * path is Monaco's long-standing input and screen-reader path; with EditContext, automated
+ * keyboard input in Chromium did not reach the model in CI (Phase 005.1 spike).
+ */
+const INPUT_OPTIONS = { editContext: false } as Record<string, unknown>;
+
 type JsonDefaults = { setDiagnosticsOptions: (options: ReturnType<typeof jsonDiagnostics>) => void };
 
 /** Monaco has exposed the JSON language defaults under two paths across releases. */
@@ -53,7 +60,7 @@ export function JsonEditor({ value, onChange, path, schema, ariaLabel, height = 
       onChange={(v) => onChange?.(v ?? "")}
       onValidate={(m) => onMarkers?.(m.map((x) => ({ message: x.message, startLineNumber: x.startLineNumber, severity: x.severity })))}
       loading={<p className="muted" role="status">Loading editor…</p>}
-      options={{ readOnly, ariaLabel, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, tabSize: 2, fixedOverflowWidgets: true }}
+      options={{ ...INPUT_OPTIONS, readOnly, ariaLabel, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, tabSize: 2, fixedOverflowWidgets: true }}
     />
   );
 }
@@ -69,7 +76,7 @@ export function JsonDiffEditor({ original, modified, ariaLabel, height = "24rem"
       original={original}
       modified={modified}
       loading={<p className="muted" role="status">Loading diff…</p>}
-      options={{ readOnly: true, originalEditable: false, ariaLabel, minimap: { enabled: false }, automaticLayout: true, renderSideBySide: true }}
+      options={{ ...INPUT_OPTIONS, readOnly: true, originalEditable: false, ariaLabel, minimap: { enabled: false }, automaticLayout: true, renderSideBySide: true }}
     />
   );
 }
