@@ -79,6 +79,12 @@ def _err(code: str, **extra: Any) -> CallOutcome:
 
 STATE_CODE = {"expired": "task_expired", "exhausted": "budget_exhausted"}
 
+# States in which a call that was already admitted (its budget unit consumed) may still be
+# dispatched and delivered. ``exhausted`` only stops new admissions: it is set by the first call
+# that finds the budget used up, which can happen while earlier admitted calls are in flight.
+# Revocation, expiry and completion still end every in-flight call.
+ADMITTED_CALL_STATES = frozenset({"active", "exhausted"})
+
 
 class Gateway:
     def __init__(self, db: Database, settings: Settings, pool: UpstreamPool) -> None:
@@ -334,7 +340,7 @@ class Gateway:
         except Exception:
             log.exception("could not re-check task authority; failing closed")
             return "service_unavailable"
-        if row is None or row[0] != "active":
+        if row is None or row[0] not in ADMITTED_CALL_STATES:
             return STATE_CODE.get(row[0], "task_not_active") if row else "task_not_active"
         return "task_expired" if row[1] else None
 
@@ -436,7 +442,8 @@ class Gateway:
                 still_row = (await conn.execute(
                     text("SELECT state, expires_at <= now() FROM tasks WHERE id ="
                          " CAST(:i AS uuid)"), {"i": ctx.task_id})).one()
-                still = "active" if still_row[0] == "active" and not still_row[1] else "ended"
+                still = ("active" if still_row[0] in ADMITTED_CALL_STATES and not still_row[1]
+                         else "ended")
                 transition("call", CALL_TRANSITIONS, CallState.EXECUTING, CallState.SUCCEEDED)
                 rhash = hashlib.sha256(body.encode("utf-8")).hexdigest()
                 if pol is None or still != "active":

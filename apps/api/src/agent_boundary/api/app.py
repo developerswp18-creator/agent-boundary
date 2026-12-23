@@ -24,6 +24,7 @@ from agent_boundary.gateway.mcp_app import build_mcp_asgi
 from agent_boundary.gateway.pipeline import Gateway
 from agent_boundary.gateway.upstreams import UpstreamConnection, UpstreamPool
 from agent_boundary.persistence.db import Database
+from agent_boundary.services import security
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +70,10 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
 
         while not stop.is_set():
             try:
+                from agent_boundary.services import throttle
+
+                async with db.begin() as conn:
+                    await throttle.cleanup(conn, settings.login_window_s)
                 for tid in await task_svc.sweep_expired(db):
                     gateway.cancel_task_calls(tid)
                 await gateway.recover()
@@ -130,7 +135,13 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     api.state.pool = pool
     api.state.gateway = gateway
     api.state.hub = hub
-    api.state.csrf_secret = secrets.token_bytes(32)
+    if settings.session_secret_file is not None:
+        # Shared by every worker and kept across restarts (security.load_shared_secret).
+        api.state.csrf_secret = security.load_shared_secret(settings.session_secret_file)
+    else:
+        log.warning("AB_SESSION_SECRET_FILE is not set: CSRF tokens are valid only in this process"
+                    " and end when it restarts; set it when running more than one worker")
+        api.state.csrf_secret = secrets.token_bytes(32)
     api.state.metrics_token = settings.metrics_token
     api.state.start_upstream = start_upstream
     api.include_router(router)

@@ -8,6 +8,7 @@ its own volumes). It never touches another project's containers or volumes: tear
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import shutil
@@ -168,3 +169,44 @@ def test_ledger_events_preserved_after_rotation(project):
     r = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
                         "select count(*) from events")
     assert int(r.stdout.strip()) > 0
+
+
+def test_api_container_holds_no_owner_password_and_cannot_migrate(project):
+    """Phase 005.2: owner-privileged work runs only in the one-shot migrate service."""
+    env = project.compose("exec", "-T", "api", "printenv", "POSTGRES_PASSWORD", check=False)
+    assert env.returncode != 0 and env.stdout.strip() == ""
+    r = project.admin("migrate", check=False)
+    assert r.returncode == 2 and "owner password is not configured" in r.stderr
+    for s in project.secrets:
+        assert s not in r.stdout + r.stderr
+
+
+def test_migrate_service_completed_and_a_rerun_changes_nothing(project):
+    ps = project.compose("ps", "-a", "--format", "json", "migrate").stdout
+    rows = [json.loads(line) for line in ps.splitlines() if line.strip().startswith("{")]
+    if not rows and ps.strip().startswith("["):
+        rows = json.loads(ps)
+    assert rows and all(int(r.get("ExitCode", -1)) == 0 for r in rows), ps
+    key = hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest()
+    creds = project.read("/data/credentials.tsv")
+    events = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab",
+                             "-Atc", "select count(*) from events").stdout.strip()
+    rerun = project.compose("run", "--rm", "migrate", check=False)
+    assert rerun.returncode == 0, project.scrub(rerun.stdout + rerun.stderr)[-500:]
+    project.compose("restart", "api")
+    project.compose("up", "--wait", "api")
+    assert hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest() == key
+    assert project.read("/data/credentials.tsv") == creds
+    after = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab",
+                            "-Atc", "select count(*) from events").stdout.strip()
+    assert int(after) >= int(events)
+
+
+def test_session_secret_is_created_once_and_private(project):
+    mode = project.compose("exec", "-T", "api", "stat", "-c", "%a",
+                           "/data/session.secret").stdout.strip()
+    assert mode == "600"
+    first = project.read("/data/session.secret")
+    project.compose("restart", "api")
+    project.compose("up", "--wait", "api")
+    assert project.read("/data/session.secret") == first
