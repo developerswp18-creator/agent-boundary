@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -17,7 +18,7 @@ from agent_boundary.evidence import service as evidence
 from agent_boundary.gateway import registry
 from agent_boundary.observability import metrics
 from agent_boundary.services import approvals as approval_svc
-from agent_boundary.services import operators, security
+from agent_boundary.services import operators, security, throttle
 from agent_boundary.services import policies as policy_svc
 from agent_boundary.services import tasks as task_svc
 from agent_boundary.services.operators import Operator
@@ -43,13 +44,40 @@ class LoginBody(Strict):
 
 
 @router.post("/v1/auth/login", dependencies=[Depends(public())])
-async def login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+async def login(body: LoginBody, request: Request, response: Response) -> Any:
     s = request.app.state.settings
-    res = await operators.login(request.app.state.db, body.username, body.password,
-                                s.session_ttl_s)
+    db = request.app.state.db
+    addr = throttle.client_address(request.client.host if request.client else None,
+                                   request.headers.get("x-forwarded-for"), s.trusted_proxies)
+    ukey = throttle.user_key(body.username)
+    akey = throttle.addr_key(addr)
+    # Count the attempt before checking the password, in its own committed transaction, so the
+    # limit holds across workers and concurrent attempts; throttled attempts never hash.
+    async with db.begin() as conn:
+        verdict = await throttle.count_attempt(
+            conn, [(ukey, s.login_max_attempts),
+                   (akey, s.login_address_max_attempts)],
+            s.login_window_s, s.login_lockout_s)
+        if verdict.newly_locked:
+            from agent_boundary.persistence import ledger
+            await ledger.append(conn, [ledger.NewEvent(
+                "operator.login_throttled", "system", "auth",
+                {"scopes": throttle.kinds(verdict.newly_locked),
+                 "username_hash": hashlib.sha256(body.username.encode()).hexdigest()[:16],
+                 "retry_after_s": verdict.retry_after_s})])
+    if not verdict.allowed:
+        metrics.AUTH_FAILURES.labels("operator_login_throttled").inc()
+        return JSONResponse(
+            {"detail": {"code": "too_many_attempts",
+                        "detail": "Too many sign-in attempts. Try again later."}},
+            status_code=429, headers={"Retry-After": str(verdict.retry_after_s)})
+    res = await operators.login(db, body.username, body.password, s.session_ttl_s)
     if res is None:
         metrics.AUTH_FAILURES.labels("operator_login").inc()
         raise HTTPException(401, {"code": "invalid_credentials"})
+    async with db.begin() as conn:
+        await throttle.reset(conn, ukey)
+        await throttle.refund(conn, akey)
     token, op = res
     response.set_cookie(deps.SESSION_COOKIE, token, httponly=True, secure=s.secure_cookies,
                         samesite="lax", max_age=s.session_ttl_s, path="/",
