@@ -22,7 +22,7 @@ async function login(page: Page, role: string) {
 test("the navigation registry keeps the existing order and gating", async ({ page }) => {
   await login(page, "admin");
   const labels = await page.getByRole("navigation", { name: "Main" }).getByRole("link").allInnerTexts();
-  expect(labels).toEqual(["Overview", "Live timeline", "Tasks", "Approvals", "Policies", "Upstream registry", "Topology", "Evidence", "Health and alerts"]);
+  expect(labels).toEqual(["Overview", "Live timeline", "Tasks", "Approvals", "Policies", "Upstream registry", "Topology", "Evidence", "Health and alerts", "AI agent"]);
 });
 
 test("Monaco loads from this origin, validates against the server schema, and the diff editor renders", async ({ page }) => {
