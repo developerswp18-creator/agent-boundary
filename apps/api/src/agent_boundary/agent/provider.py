@@ -181,6 +181,8 @@ def _classify(s: int, headers: httpx.Headers, raw: bytes) -> ProviderError:
         code = err.get("code") if isinstance(err, dict) else None
     except (ValueError, AttributeError):
         pass
+    if 300 <= s < 400:
+        return ProviderError("unexpected_redirect", retryable=False, status=s)
     if s in (401, 403):
         return ProviderError("provider_auth_failed", retryable=False, status=s)
     if s == 404:

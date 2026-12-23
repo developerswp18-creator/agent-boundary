@@ -36,8 +36,10 @@ def from_mcp(tools: list[Any]) -> list[Tool]:
     for t in tools:
         name = getattr(t, "name", None) if not isinstance(t, dict) else t.get("name")
         desc = getattr(t, "description", None) if not isinstance(t, dict) else t.get("description")
-        schema = (getattr(t, "inputSchema", None) if not isinstance(t, dict)
-                  else t.get("inputSchema"))
+        if isinstance(t, dict):
+            schema = t.get("inputSchema", t.get("input_schema"))
+        else:  # the MCP SDK has used both spellings
+            schema = getattr(t, "input_schema", None) or getattr(t, "inputSchema", None)
         if not (isinstance(name, str) and 0 < len(name) <= 64 and set(name) <= NAME_OK):
             continue
         if not (isinstance(schema, dict) and schema.get("type") == "object"):

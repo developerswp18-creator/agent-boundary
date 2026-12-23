@@ -106,6 +106,7 @@ POLICY_TRANSITIONS: Mapping[PolicyState, frozenset[PolicyState]] = {
     PolicyState.ARCHIVED: frozenset({PolicyState.PUBLISHED}),
 }
 
+
 class AgentRunState(StrEnum):
     """Agent run lifecycle (agent-runtime design section 3)."""
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import time
@@ -106,7 +107,7 @@ class AgentService:
                     task = asyncio.create_task(self._drive_safely(run_id),
                                                name=f"agent-run-{run_id}")
                     self._driving[run_id] = task
-                    task.add_done_callback(lambda _t, r=run_id: self._driving.pop(r, None))
+                    task.add_done_callback(functools.partial(self._forget, run_id))
             except Exception:
                 log.exception("agent dispatcher failed")
             self._wake.clear()
@@ -118,6 +119,9 @@ class AgentService:
         for t in list(self._driving.values()):
             t.cancel()
         await asyncio.gather(*self._driving.values(), return_exceptions=True)
+
+    def _forget(self, run_id: str, _task: asyncio.Task[None]) -> None:
+        self._driving.pop(run_id, None)
 
     async def claim(self, limit: int) -> list[str]:
         async with self.db.begin() as conn:
@@ -513,7 +517,7 @@ class AgentService:
         body = "".join(getattr(c, "text", "") for c in res.content
                        if getattr(c, "type", "") == "text")
         err: dict[str, Any] | None = None
-        if res.isError:
+        if res.is_error:
             try:
                 err = json.loads(body).get("error") or {"code": "error"}
             except (ValueError, AttributeError):
