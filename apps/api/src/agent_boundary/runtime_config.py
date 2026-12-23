@@ -111,7 +111,8 @@ def secret_values(env: Mapping[str, str] | None = None) -> list[str]:
     """Configured secret values, used only to scrub them from messages."""
     env = os.environ if env is None else env
     names = ("AB_APP_DB_PASSWORD", "AB_DB_PASSWORD", "POSTGRES_PASSWORD", "AB_OWNER_DB_PASSWORD",
-             "AB_UPSTREAM_DB_PASSWORD", "AB_ADMIN_PASSWORD", "AB_METRICS_TOKEN")
+             "AB_UPSTREAM_DB_PASSWORD", "AB_ADMIN_PASSWORD", "AB_METRICS_TOKEN",
+             "AB_AGENT_API_KEY")
     return [v for n in names if (v := env.get(n)) and len(v) >= 4]
 
 

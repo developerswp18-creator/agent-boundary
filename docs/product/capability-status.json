@@ -6,7 +6,7 @@
       "id": "01",
       "name": "Universal AI Agent and MCP Gateway",
       "status": "backend verified",
-      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine, registry page. Only the harness client exists; no autonomous agent."
+      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine, registry page. Agent runtime (phase 005.3) drives a model only through the gateway; off by default, live-model verification pending."
     },
     {
       "id": "02",

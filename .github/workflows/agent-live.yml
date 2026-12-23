@@ -1,0 +1,117 @@
+name: agent-live
+
+# Real-model verification of the agent runtime (docs/engineering/agent-runtime.md, "Live model").
+#
+# Manual only: it never runs on pushes or pull requests. It refuses to run unless
+#   * it was dispatched on develop (no untrusted branch code runs with the secret),
+#   * the repository variable AB_AGENT_LIVE_ENABLED is "true" (owner opt-in), and
+#   * the confirmation input is typed exactly.
+# The provider key comes from the protected "agent-live" environment (secret AB_AGENT_API_KEY);
+# add required reviewers to that environment so every run needs the owner's approval.
+# Only the synthetic fixtures are used. Budgets: at most 6 model requests and 4 tool calls per
+# run, 512 completion tokens per request, 1 retry, 4 runs, 24 model requests in total.
+# The uploaded report contains states, codes, tool names, counts and hashes, never model text
+# or credentials.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "run-live-model" to send synthetic requests to the configured provider'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-live
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  live-model:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/develop' &&
+      vars.AB_AGENT_LIVE_ENABLED == 'true' &&
+      inputs.confirm == 'run-live-model'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: agent-live
+    env:
+      AB_AGENT_PROVIDER: ${{ vars.AB_AGENT_PROVIDER || 'groq' }}
+      AB_AGENT_BASE_URL: ${{ vars.AB_AGENT_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      AB_AGENT_MODEL: ${{ vars.AB_AGENT_MODEL || 'openai/gpt-oss-120b' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - name: Refuse without a key
+        env:
+          KEY: ${{ secrets.AB_AGENT_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "AB_AGENT_API_KEY is not set in the agent-live environment"; exit 1; fi
+      - name: Write the stack environment (synthetic secrets, provider settings, strict budgets)
+        env:
+          KEY: ${{ secrets.AB_AGENT_API_KEY }}
+        run: |
+          mkdir -p .docker-data
+          umask 077
+          gen() { head -c 24 /dev/urandom | base64 | tr -d '/+=\n'; }
+          {
+            echo "POSTGRES_PASSWORD=$(gen)"
+            echo "AB_APP_DB_PASSWORD=$(gen)"
+            echo "AB_UPSTREAM_DB_PASSWORD=$(gen)"
+            echo "AB_METRICS_TOKEN=$(gen)"
+            echo "AB_AGENT_ENABLED=true"
+            echo "AB_AGENT_PROVIDER=$AB_AGENT_PROVIDER"
+            echo "AB_AGENT_BASE_URL=$AB_AGENT_BASE_URL"
+            echo "AB_AGENT_MODEL=$AB_AGENT_MODEL"
+            echo "AB_AGENT_API_KEY=$KEY"
+            echo "AB_AGENT_MAX_MODEL_REQUESTS=6"
+            echo "AB_AGENT_MAX_TOOL_CALLS=4"
+            echo "AB_AGENT_MAX_COMPLETION_TOKENS=512"
+            echo "AB_AGENT_MAX_RETRIES=1"
+            echo "AB_AGENT_REASONING_EFFORT=low"
+          } > .docker-data/env
+      - name: Start the stack
+        run: |
+          uv sync --all-packages --locked --python 3.12
+          ./infra/dev-up.sh
+          docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
+      - name: Set up the fixtures policy, upstreams and pins
+        run: uv run python tools/live_verify.py --credentials .docker-data/credentials.tsv --report setup-report.md
+      - name: Real-model verification
+        run: |
+          uv run python tools/agent_live_verify.py --credentials .docker-data/credentials.tsv \
+            --report agent-live-report.md --json-report agent-live-report.json \
+            --max-model-requests-per-run 6 --max-tool-calls-per-run 4 --max-total-model-requests 24
+      - name: Check the reports contain no key
+        if: always()
+        env:
+          KEY: ${{ secrets.AB_AGENT_API_KEY }}
+        run: |
+          for f in agent-live-report.md agent-live-report.json setup-report.md; do
+            [ -f "$f" ] || continue
+            if grep -qF -- "$KEY" "$f"; then echo "refusing to upload $f"; rm -f "$f"; exit 1; fi
+          done
+      - name: Stop the stack
+        if: always()
+        run: docker compose --env-file .docker-data/env -f infra/compose.yaml --profile harness down -v || true
+      - name: Remove the environment file
+        if: always()
+        run: rm -f .docker-data/env
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-live-report
+          path: |
+            agent-live-report.md
+            agent-live-report.json
+          if-no-files-found: ignore

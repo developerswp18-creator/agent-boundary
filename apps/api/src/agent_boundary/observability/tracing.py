@@ -45,6 +45,8 @@ ALLOWED_KEYS = frozenset({
     "ab.role_check", "ab.budget_used", "ab.budget", "ab.mcp_method", "ab.status_code",
     "http.request.method", "http.route", "http.response.status_code", "error.type",
     "ab.seq_through", "ab.rule_count",
+    "ab.run_id", "ab.model", "ab.provider", "ab.attempt", "ab.tokens_prompt",
+    "ab.tokens_completion", "ab.finish_reason",
 })
 MAX_VALUE_LEN = 128
 
@@ -165,3 +167,34 @@ def current_trace_hex() -> str | None:
     """The current trace id as 32 hex characters, or None outside a sampled span."""
     ctx = trace.get_current_span().get_span_context()
     return format(ctx.trace_id, "032x") if ctx.is_valid else None
+
+
+def inject_headers() -> dict[str, str]:
+    """W3C ``traceparent`` for an outgoing request from inside a span (empty when off)."""
+    if _provider is None:
+        return {}
+    from opentelemetry.propagate import inject
+
+    carrier: dict[str, str] = {}
+    inject(carrier)
+    return carrier
+
+
+@contextlib.contextmanager
+def remote_parent(headers: dict[str, str]) -> Iterator[None]:
+    """Continue a trace started by the caller (for example the agent runner calling /mcp).
+
+    Trace context only links spans; it never influences authentication or authorization.
+    """
+    if _provider is None or "traceparent" not in headers:
+        yield
+        return
+    from opentelemetry import context as otel_context
+    from opentelemetry.propagate import extract
+
+    token = otel_context.attach(extract({"traceparent": headers["traceparent"][:128]}))
+    try:
+        yield
+    finally:
+        otel_context.detach(token)
+

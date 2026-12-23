@@ -63,6 +63,19 @@ services:
       AB_SECURE_COOKIES: "false"
       AB_ALLOWED_HOSTS: '["localhost:*","127.0.0.1:*","api:*"]'
       AB_ALLOWED_ORIGINS: '["http://localhost:*","http://127.0.0.1:*","http://api:*"]'
+      # Agent runtime (docs/engineering/agent-runtime.md). Off unless the owner sets these in
+      # .docker-data/env; the key is never committed. The runner calls this container's own /mcp.
+      AB_AGENT_ENABLED: ${AB_AGENT_ENABLED:-false}
+      AB_AGENT_PROVIDER: ${AB_AGENT_PROVIDER:-openai-compatible}
+      AB_AGENT_BASE_URL: ${AB_AGENT_BASE_URL:-}
+      AB_AGENT_MODEL: ${AB_AGENT_MODEL:-}
+      AB_AGENT_API_KEY: ${AB_AGENT_API_KEY:-}
+      AB_AGENT_MAX_MODEL_REQUESTS: ${AB_AGENT_MAX_MODEL_REQUESTS:-8}
+      AB_AGENT_MAX_TOOL_CALLS: ${AB_AGENT_MAX_TOOL_CALLS:-6}
+      AB_AGENT_MAX_COMPLETION_TOKENS: ${AB_AGENT_MAX_COMPLETION_TOKENS:-1024}
+      AB_AGENT_MAX_RETRIES: ${AB_AGENT_MAX_RETRIES:-2}
+      AB_AGENT_REASONING_EFFORT: ${AB_AGENT_REASONING_EFFORT:-low}
+      AB_AGENT_GATEWAY_URL: http://127.0.0.1:8000
     ports: ["127.0.0.1:${AB_API_PORT:-8000}:8000"]
     networks: [internal, agent]
     volumes: [apidata:/data]

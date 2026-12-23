@@ -7,6 +7,8 @@ from agent_boundary.observability import redaction
 
 TOKEN = "abt_" + "Q" * 43
 SESSION = "abs_" + "R" * 43
+GROQ = "gsk_" + "G" * 52  # provider-key shapes (test values)
+OPENAI = "sk-proj-" + "O" * 40
 SAMPLES = [
     f"calling with Authorization: Bearer {TOKEN}",
     f"token={TOKEN}",
@@ -14,10 +16,12 @@ SAMPLES = [
     "password=hunter2-hunter2",
     "dsn postgresql+asyncpg://ab_app:SuperSecretPw9@postgres:5432/ab failed",
     "AB_API_KEY: abcdef0123456789",
+    f"provider rejected key {GROQ}",
+    f"echoed {OPENAI} in an error body",
     "-----BEGIN " + "PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END " + "PRIVATE KEY-----",
 ]
 SECRETS = [TOKEN, SESSION, "hunter2-hunter2", "SuperSecretPw9", "abcdef0123456789",
-           "MC4CAQAwBQYDK2VwBCIEIA=="]
+           "MC4CAQAwBQYDK2VwBCIEIA==", GROQ, OPENAI]
 
 
 @pytest.mark.parametrize("sample", SAMPLES)
