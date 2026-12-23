@@ -60,7 +60,7 @@ export function FoundationDiagnostics() {
       <h2>Policy schema in Monaco</h2>
       {schema.isLoading ? <Loading what="policy schema" /> : schema.error ? <ErrorBox error={schema.error} /> : (
         <>
-          <JsonEditor path="inmemory://diagnostics/policy.json" value={text} onChange={setText} schema={binding} ariaLabel="Diagnostics policy document" height="14rem" onMarkers={setMarkers} />
+          <div data-testid="monaco-json"><JsonEditor path="inmemory://diagnostics/policy.json" value={text} onChange={setText} schema={binding} ariaLabel="Diagnostics policy document" height="14rem" onMarkers={setMarkers} /></div>
           <div className="row" style={{ marginTop: "0.5rem" }}>
             <button onClick={() => setText(VALID)}>Load a valid document</button>
             <span className="muted">Characters in editor: <span data-testid="monaco-length">{text.length}</span></span>

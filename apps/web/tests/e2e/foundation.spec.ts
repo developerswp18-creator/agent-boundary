@@ -44,7 +44,7 @@ test("Monaco loads from this origin, validates against the server schema, and th
   page.on("request", (r) => { if (r.url().includes("/monaco/vs/")) monacoRequests.push(r.url()); });
   const res = await page.goto("/app/diagnostics");
   expect(res?.status()).toBe(200);
-  await expect(page.locator(".monaco-editor").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("monaco-json").locator(".monaco-editor")).toBeVisible({ timeout: 30_000 });
   // The sample has an unknown rule property; the schema must flag it through the JSON worker.
   await expect(page.getByTestId("monaco-markers")).toContainText(/extra_field/i, { timeout: 30_000 });
   await expect(page.getByTestId("monaco-diff").locator(".monaco-diff-editor")).toBeVisible({ timeout: 30_000 });
@@ -53,10 +53,14 @@ test("Monaco loads from this origin, validates against the server schema, and th
   await expect(page.getByTestId("monaco-markers-count"), await page.getByTestId("monaco-markers").innerText()).toHaveText("0 marker(s)", { timeout: 30_000 });
   // Keyboard edits flow back through onChange and are validated: replacing everything with "["
   // gives "[]" (Monaco closes the bracket), which the schema rejects because a policy is an object.
-  await page.locator(".monaco-editor").first().click();
+  await page.getByTestId("monaco-json").locator(".view-lines").click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("[");
-  const focused = await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`);
+  const focused = await page.evaluate(() => {
+    const m = (window as unknown as { monaco?: { editor: { getModels(): { uri: { toString(): string }; getValue(): string }[] } } }).monaco;
+    const models = m ? m.editor.getModels().map((x) => `${x.uri.toString()}=${JSON.stringify(x.getValue().slice(0, 30))}`) : ["no window.monaco"];
+    return `${document.activeElement?.tagName}.${document.activeElement?.className} in json editor: ${!!document.activeElement?.closest("[data-testid=monaco-json]")}; models: ${models.join(" | ")}`;
+  });
   await expect(page.getByTestId("monaco-length"), `focused element: ${focused}`).toHaveText("2");
   await expect(page.getByTestId("monaco-markers")).toContainText(/object/i, { timeout: 30_000 });
   const csp = await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? []);
