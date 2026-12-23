@@ -29,6 +29,8 @@ Not added: chart libraries (native SVG is the approved approach), `@noble/ed2551
 - The shipped Monaco build never sets `SAFE_FOR_TEMPLATES` (checked by searching the build; `copy-monaco.mjs` repeats the check on every `pnpm gen` and fails if that changes).
 - Monaco uses DOMPurify for markdown it renders (hovers, completion documentation). In this app that text comes from the bundled editor and from the policy schema served by our own API.
 
+Re-reviewed in Phase 005.2 against the GitHub advisory records: GHSA-hrxw-jjj6-2g2j (high, `dompurify < 3.5.0`, first patched 3.5.0) and GHSA-qm7q-q8h9-jg8q (moderate, `< 3.4.18`, first patched 3.4.18). Both require `SAFE_FOR_TEMPLATES: true` and a template engine that compiles the sanitized DOM afterwards (the advisories demonstrate Vue 3 in-DOM templates and AngularJS). This app uses neither, and Monaco never enables the option. monaco-editor 0.58.0 (2026-11-23) is still the latest stable release and predates both advisories; no compatible fixed release exists, so the version is unchanged.
+
 Conclusion: not reachable in this app as configured. The advisories stay visible in the audit output on purpose. Re-assess on every Monaco upgrade; prefer a Monaco release that vendors DOMPurify >= 3.5.0 once one exists.
 
 ## Browser cryptography

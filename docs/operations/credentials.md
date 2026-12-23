@@ -42,6 +42,14 @@ Rotating infrastructure secrets (`POSTGRES_PASSWORD`, `AB_APP_DB_PASSWORD`) chan
 
 Limit: redaction is pattern-based. A secret with no recognizable shape in a free-text log line would not be masked, so code must keep secrets out of messages in the first place.
 
-## Known limitation
+## Database privilege separation
 
-The api container still receives `POSTGRES_PASSWORD`, because the entrypoint applies migrations as the database owner at start. Only `ab-admin migrate` and `ab-admin init-db` read it. A separate one-shot migration service would remove it from the long-running container; it was not done because `docker compose up --wait` handles one-shot services poorly.
+The compose stack runs owner-privileged work in a one-shot `migrate` service (`infra/docker/migrate-entrypoint.sh`): `ab-admin migrate`, `ab-admin init-db` (sets the `ab_app` login) and the synthetic fixtures. Only that service receives `POSTGRES_PASSWORD`. It exits, and the `api` service starts only after it completed successfully (`depends_on: condition: service_completed_successfully`); a failed migration therefore prevents startup. The long-running `api` container connects as `ab_app` only and has no owner password, so `ab-admin migrate` inside it fails with a configuration error by design. Every step is idempotent, so existing volumes, databases and evidence are reused as they are.
+
+## Session secret (CSRF)
+
+CSRF tokens are HMAC values derived from a shared secret file, `AB_SESSION_SECRET_FILE` (`/data/session.secret` in the `apidata` volume, created once by the api entrypoint with `ab-admin gen-secret`, mode 0600, at least 32 bytes). Every API worker reads the same file, so a token issued by one worker is valid on the others and after restarts. Without the setting, each process uses a random key and logs a warning; that is only suitable for a single process.
+
+Rotation: stop the api, move the file aside, start the api (a new file is generated). Effects: every CSRF token becomes invalid, so open browser tabs must reload; sessions are stored in the database and stay valid; nothing in the ledger changes. Keep the old file until all workers use the new one; workers with different files reject each other's tokens (tested in `test_restarted_worker_keeps_sessions_and_csrf_and_a_new_secret_invalidates_csrf`).
+
+Cookies: the session cookie is HttpOnly and SameSite=Lax. `AB_SECURE_COOKIES` defaults to true; the compose stack sets it to false because it serves plain HTTP on 127.0.0.1. Any deployment reachable over a network must use HTTPS with `AB_SECURE_COOKIES=true`.
