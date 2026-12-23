@@ -56,6 +56,10 @@ POLICY: dict[str, Any] = {
          "tools": ["filesystem__write_file", "postgres__insert_row"], "when": {"all": []}},
         {"id": "R4", "effect": "deny", "description": "never touch restricted data",
          "tools": ["*"], "when": {"any": [{"label_in": {"labels": ["restricted"]}}]}},
+        {"id": "R6", "effect": "allow", "description": "security analyst reads evidence",
+         "tools": ["evidence__task_overview", "evidence__list_events", "evidence__list_calls",
+                   "evidence__get_call", "evidence__policy_rules",
+                   "evidence__checkpoint_coverage"], "when": {"all": []}},
     ],
 }
 
