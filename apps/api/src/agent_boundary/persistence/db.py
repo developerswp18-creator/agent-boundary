@@ -17,8 +17,11 @@ class Database:
     @asynccontextmanager
     async def begin(self) -> AsyncIterator[AsyncConnection]:
         """A transaction. Commits on success, rolls back on any exception."""
-        async with self.engine.begin() as conn:
-            yield conn
+        from agent_boundary.observability import tracing
+
+        with tracing.child_span("db.transaction"):
+            async with self.engine.begin() as conn:
+                yield conn
 
     async def ping(self) -> bool:
         try:

@@ -611,6 +611,12 @@ async def prometheus(request: Request, authorization: str | None = Header(defaul
                                                            ))).scalar_one())
     for n, h in request.app.state.pool.health().items():
         metrics.UPSTREAM_UP.labels(n).set(1 if h["state"] == "ready" else 0)
+        for state in ("connecting", "ready", "degraded", "down", "stopped"):
+            metrics.UPSTREAM_STATE.labels(n, state).set(1 if h["state"] == state else 0)
+    async with request.app.state.db.begin() as conn:
+        for tool, status in (await conn.execute(text(
+                "SELECT qualified_name, status FROM tool_registry"))).all():
+            metrics.TOOL_QUARANTINED.labels(tool).set(1 if status == "quarantined" else 0)
     return Response(generate_latest(metrics.REGISTRY), media_type="text/plain; version=0.0.4")
 
 

@@ -23,6 +23,7 @@ from agent_boundary.gateway import registry
 from agent_boundary.gateway.mcp_app import build_mcp_asgi
 from agent_boundary.gateway.pipeline import Gateway
 from agent_boundary.gateway.upstreams import UpstreamConnection, UpstreamPool
+from agent_boundary.observability import tracing
 from agent_boundary.persistence.db import Database
 from agent_boundary.services import security
 
@@ -102,6 +103,10 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
         from agent_boundary.observability import redaction
 
         redaction.install()
+        traced = settings.otel_exporter != "none" and tracing.configure(
+            settings.otel_exporter, endpoint=settings.otel_endpoint,
+            sample_ratio=settings.otel_sample_ratio, service_name=settings.otel_service_name,
+            max_queue=settings.otel_max_queue, export_timeout_s=settings.otel_export_timeout_s)
         for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
             redaction.install(logging.getLogger(name))
         async with db.begin() as conn:
@@ -126,6 +131,8 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
                 await pool.stop()
                 await hub.stop()
                 await db.dispose()
+                if traced:
+                    tracing.shutdown()
 
     api = FastAPI(title="Agent Boundary", version="0.1.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -147,6 +154,17 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     api.include_router(router)
     for _area, feature_router in ROUTERS:
         api.include_router(feature_router)
+
+    @api.middleware("http")
+    async def trace_requests(request: Request, call_next: Any) -> Any:
+        with tracing.span("http.request", **{"http.request.method": request.method}) as sp:
+            resp = await call_next(request)
+            route = request.scope.get("route")
+            tracing.set_attrs(sp, **{"http.route": getattr(route, "path", None),
+                                     "http.response.status_code": resp.status_code})
+            if resp.status_code >= 500:
+                tracing.fail(sp, f"http_{resp.status_code}")
+            return resp
 
     @api.middleware("http")
     async def security_headers(request: Request, call_next: Any) -> Any:
