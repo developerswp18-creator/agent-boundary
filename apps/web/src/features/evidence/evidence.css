@@ -1,2 +1,10 @@
 /* Evidence area styles (owner: Gulshair). Imported by app/app/layout.tsx after app/globals.css.
-   Use the tokens in app/globals.css (var(--...)); prefix new classes with ev-. Intentionally empty. */
+   Use the tokens in app/globals.css (var(--...)); prefix new classes with ev-. */
+.ev-note { margin: 0.4rem 0 0; }
+.ev-verify { margin-top: 1.2rem; }
+.ev-drop { border: 1px dashed var(--line); border-radius: 10px; padding: 0.9rem 1rem; margin: 0.6rem 0 1rem; }
+.ev-drop-active { border-color: var(--pass); background: var(--ink-2); }
+.ev-key { width: 100%; max-width: 44rem; }
+.ev-result { margin-top: 1rem; }
+.ev-result h3 { margin: 0 0 0.5rem; }
+.ev-tail { color: var(--hold); border-left: 3px solid var(--hold); padding-left: 0.6rem; }

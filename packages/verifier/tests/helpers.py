@@ -9,6 +9,7 @@ import hashlib
 import json
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import jcs
 from cryptography.hazmat.primitives import serialization
@@ -23,7 +24,19 @@ def pub_hex(key: Ed25519PrivateKey) -> str:
     ).hex()
 
 
-def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey | None = None):
+def canonical_or_exact(value: Any) -> bytes:
+    """JCS bytes; for values jcs refuses, the exact-digit JSON a non-conforming producer would hash.
+
+    Test input construction only. Whether such a bundle is valid is decided by the verifier.
+    """
+    try:
+        return jcs.canonicalize(value)
+    except ValueError:
+        return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey | None = None,
+          payloads: dict[int, Any] | None = None):
     key = key or Ed25519PrivateKey.generate()
     prev = hashlib.sha256(b"agent-boundary/ledger/v1/" + LEDGER.encode()).digest()
     events, hashes = [], {}
@@ -32,9 +45,10 @@ def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey 
             "id": f"e{seq}", "seq": seq, "type": "test.event",
             "occurred_at": "2026-01-01T00:00:00.000000Z",
             "task_id": None, "call_id": None, "trace_id": "0" * 32,
-            "actor": {"kind": "system", "id": "test"}, "payload": {"n": seq}, "schema": 1,
+            "actor": {"kind": "system", "id": "test"},
+            "payload": (payloads or {}).get(seq, {"n": seq}), "schema": 1,
         }
-        h = hashlib.sha256(prev + jcs.canonicalize(env)).digest()
+        h = hashlib.sha256(prev + canonical_or_exact(env)).digest()
         events.append({"envelope": env, "prev_hash": prev.hex(), "event_hash": h.hex()})
         hashes[seq] = h
         prev = h
@@ -48,10 +62,12 @@ def build(n: int = 12, cp_at: tuple[int, ...] = (5, 10), key: Ed25519PrivateKey 
     return {"events": events, "cps": cps, "keys": {kid: {"public_key": pub_hex(key)}}, "key": key}
 
 
-def write(tmp: Path, parts: dict, contiguous: bool = True, name: str = "bundle") -> Path:
+def write(tmp: Path, parts: dict, contiguous: bool = True, name: str = "bundle",
+          ensure_ascii: bool = True) -> Path:
     d = tmp / name
     d.mkdir(parents=True, exist_ok=True)
-    ev = "".join(json.dumps(e, sort_keys=True) + "\n" for e in parts["events"]).encode()
+    ev = "".join(json.dumps(e, sort_keys=True, ensure_ascii=ensure_ascii) + "\n"
+                 for e in parts["events"]).encode()
     cp = "".join(json.dumps(c, sort_keys=True) + "\n" for c in parts["cps"]).encode()
     ks = json.dumps(parts["keys"], sort_keys=True).encode()
     (d / "events.jsonl").write_bytes(ev)
