@@ -130,7 +130,7 @@ function ChainAndModules({ modules, progress }: { modules: ModuleChip[]; progres
       {links.map((i) => (
         <mesh key={i} position={[(i - 8.5) * 0.62, Math.sin(i * 0.5) * 0.35, 0]} rotation={[0.3 * i, 0.5 * i, 0]}>
           <boxGeometry args={[0.38, 0.38, 0.38]} />
-          <meshStandardMaterial color="#10222a" emissive="#5ef2ff" emissiveIntensity={0.55} roughness={0.35} metalness={0.4} />
+          <meshStandardMaterial color="#10222a" emissive="#5ef2ff" emissiveIntensity={0.85} roughness={0.35} metalness={0.4} />
         </mesh>
       ))}
       {modules.map((m, i) => {
@@ -139,7 +139,7 @@ function ChainAndModules({ modules, progress }: { modules: ModuleChip[]; progres
         return (
           <mesh key={m.id} position={[Math.cos(a) * 4, 3.6 + Math.sin(a) * 1.3, Math.sin(a) * 2]}>
             <octahedronGeometry args={[0.32, 0]} />
-            <meshStandardMaterial color={c} emissive={c} emissiveIntensity={m.status === "planned" ? 0.1 : 0.7} roughness={0.4} />
+            <meshStandardMaterial color={c} emissive={c} emissiveIntensity={m.status === "planned" ? 0.18 : 0.95} roughness={0.4} />
           </mesh>
         );
       })}

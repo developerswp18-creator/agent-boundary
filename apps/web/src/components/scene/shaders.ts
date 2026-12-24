@@ -63,12 +63,12 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r = length(c);
   if (r > 0.5) discard;
-  float soft = smoothstep(0.5, 0.05, r);
-  vec3 col = vec3(0.55, 0.65, 0.8);
+  float soft = smoothstep(0.5, 0.32, r);
+  vec3 col = vec3(0.66, 0.76, 0.9);
   if (vClass > 0.5 && vClass < 1.5) col = vec3(0.37, 0.95, 1.0);
   else if (vClass > 1.5 && vClass < 2.5) col = vec3(1.0, 0.36, 0.48);
   else if (vClass > 2.5) col = vec3(1.0, 0.76, 0.37);
-  gl_FragColor = vec4(col, soft * vAlpha);
+  gl_FragColor = vec4(col * 1.15, min(1.0, soft * vAlpha * 1.25));
 }
 `;
 
@@ -94,12 +94,12 @@ varying vec3 vNormalW;
 varying vec3 vViewDir;
 void main() {
   vec2 g = abs(fract(vUv * vec2(24.0, 16.0)) - 0.5);
-  float grid = smoothstep(0.47, 0.5, max(g.x, g.y));
+  float grid = smoothstep(0.485, 0.5, max(g.x, g.y));
   float fres = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 2.0);
   float ripple = 0.5 + 0.5 * sin(length(vUv - 0.5) * 38.0 - uTime * 1.6);
   float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) *
                smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-  float a = (0.05 + grid * 0.5 + fres * 0.5 + ripple * 0.06) * edge * uStrength;
-  gl_FragColor = vec4(vec3(0.37, 0.95, 1.0) * (0.6 + 0.4 * ripple), a);
+  float a = (0.06 + grid * 0.8 + fres * 0.7 + ripple * 0.06) * edge * uStrength;
+  gl_FragColor = vec4(vec3(0.42, 0.97, 1.0) * (0.75 + 0.35 * ripple), min(1.0, a));
 }
 `;
