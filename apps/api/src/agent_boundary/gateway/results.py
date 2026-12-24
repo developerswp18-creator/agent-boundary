@@ -17,7 +17,7 @@ def result_labels(tool: str, nargs: Mapping[str, Any], text: str, catalog: Mappi
     If a database result cannot be parsed, every column label of the table is assumed
     present (conservative).
     """
-    if tool.startswith("filesystem__"):
+    if tool.startswith(("filesystem__", "evidence__")):
         return sorted(call_labels), {}
     cols_cat = catalog.get("tables", {}).get(nargs.get("table"), {}).get("columns", {})
     try:

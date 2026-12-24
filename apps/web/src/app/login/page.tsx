@@ -25,7 +25,13 @@ export default function LoginPage() {
       setCsrf(res.csrf_token);
       router.replace("/app");
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "Invalid username or password." : "Sign-in failed. The service may be unavailable.");
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? "Invalid username or password."
+          : err instanceof ApiError && err.status === 429
+            ? "Too many sign-in attempts. Wait a few minutes, then try again."
+            : "Sign-in failed. The service may be unavailable.",
+      );
     } finally {
       setBusy(false);
     }

@@ -3,7 +3,7 @@ name: web
 on:
   push:
     branches: [develop, "feat/**", "fix/**", "infra/**"]
-    paths: ["apps/web/**", "docs/product/capability-status.json", "docs/engineering/file-ownership.json", "tools/**", "infra/**", "apps/api/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "docs/product/capability-status.json", "docs/engineering/file-ownership.json", "tools/**", "infra/**", "apps/api/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml", "packages/verifier/**", "apps/upstreams/**", "uv.lock", "pyproject.toml", "scripts/check_vitest_agreement.py"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,13 @@ jobs:
         with:
           node-version: "22"
       - uses: astral-sh/setup-uv@v5
+      # Python workspace first: the web unit tests run the Python reference verifier
+      # (agreement suite) and the backend stack below uses the same environment.
+      - name: Install Python workspace
+        run: uv sync --all-packages --locked --python 3.12
+      - name: Check the reference verifier interpreter
+        run: |
+          .venv/bin/python -c "import sys, ab_verifier, ab_verifier.cli; print(sys.executable, sys.version.split()[0], ab_verifier.__file__)"
       - name: Install web dependencies
         run: |
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install --no-frozen-lockfile; fi
@@ -36,7 +43,13 @@ jobs:
       - name: Type check
         run: pnpm --filter @agent-boundary/web typecheck
       - name: Unit tests
-        run: pnpm --filter @agent-boundary/web test
+        # Same command as `pnpm test` (vitest run), plus a JSON report for the agreement check.
+        run: pnpm --filter @agent-boundary/web exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-report.json"
+        env:
+          AB_REQUIRE_AGREEMENT: "1"
+          AB_VERIFIER_PYTHON: ${{ github.workspace }}/.venv/bin/python
+      - name: Agreement suite ran completely (when present)
+        run: python3 scripts/check_vitest_agreement.py "$RUNNER_TEMP/vitest-report.json"
       - name: Build
         run: pnpm --filter @agent-boundary/web build
         env:
@@ -49,7 +62,6 @@ jobs:
         run: pnpm --filter @agent-boundary/web exec playwright install --with-deps chromium
       - name: Start the backend stack
         run: |
-          uv sync --all-packages --locked --python 3.12
           ./infra/dev-up.sh
           docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
       - name: Seed real data through the backend

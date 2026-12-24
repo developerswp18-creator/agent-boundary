@@ -128,6 +128,12 @@ def grant_violations(tool: str, args: Mapping[str, Any], grant_tool: Mapping[str
             used += [f.get("column") for f in args.get("filters", [])]
             if not set(used) <= set(allowed):
                 out.append(Reason("column_outside_grant"))
+    if "task_ids" in grant_tool and args.get("task_id") not in grant_tool["task_ids"]:
+        out.append(Reason("task_outside_grant"))
+    if "through_seq" in grant_tool and not (
+            isinstance(args.get("through_seq"), int)
+            and args["through_seq"] <= grant_tool["through_seq"]):
+        out.append(Reason("sequence_outside_grant"))
     if "max_rows" in grant_tool and args.get("limit", 0) > grant_tool["max_rows"]:
         out.append(Reason("limit_exceeds_grant"))
     if (

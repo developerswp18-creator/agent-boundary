@@ -14,7 +14,8 @@ RUN uv sync --locked --all-packages --no-dev
 COPY apps/api/alembic.ini apps/api/alembic.ini
 COPY apps/api/migrations apps/api/migrations
 COPY infra/docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
-RUN chmod +x /usr/local/bin/api-entrypoint.sh && useradd --system --uid 10001 ab \
+COPY infra/docker/migrate-entrypoint.sh /usr/local/bin/migrate-entrypoint.sh
+RUN chmod +x /usr/local/bin/api-entrypoint.sh /usr/local/bin/migrate-entrypoint.sh && useradd --system --uid 10001 ab \
     && mkdir -p /data && chown ab /data
 ENV PATH="/app/.venv/bin:$PATH"
 USER ab

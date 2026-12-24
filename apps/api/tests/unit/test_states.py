@@ -10,6 +10,7 @@ MACHINES = [
     ("call", s.CALL_TRANSITIONS, s.CallState),
     ("approval", s.APPROVAL_TRANSITIONS, s.ApprovalState),
     ("policy", s.POLICY_TRANSITIONS, s.PolicyState),
+    ("agent_run", s.AGENT_RUN_TRANSITIONS, s.AgentRunState),
 ]
 
 
@@ -37,3 +38,14 @@ def test_terminal_states_are_final():
     assert s.terminal(s.CALL_TRANSITIONS, s.CallState.HELD)
     assert s.terminal(s.APPROVAL_TRANSITIONS, s.ApprovalState.CONSUMED)
     assert not s.terminal(s.TASK_TRANSITIONS, s.TaskState.ACTIVE)
+
+
+def test_agent_run_terminal_states_and_no_replay_after_unknown_outcome():
+    ar = s.AgentRunState
+    assert s.AGENT_RUN_TERMINAL == {ar.COMPLETED, ar.DENIED, ar.CANCELLED, ar.EXPIRED, ar.FAILED,
+                                    ar.OUTCOME_UNKNOWN}
+    # A tool call in flight can only end in a known result or outcome_unknown, never a requeue.
+    assert ar.QUEUED not in s.AGENT_RUN_TRANSITIONS[ar.AWAITING_TOOL]
+    # Only a run waiting for the model (no side effects yet) may be requeued by recovery.
+    assert {src for src, dst in s.AGENT_RUN_TRANSITIONS.items() if ar.QUEUED in dst} == {
+        ar.AWAITING_MODEL}
