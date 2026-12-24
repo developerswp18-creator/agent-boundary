@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { formatTime, shortId } from "@/lib/format";
-import { Badge, Empty, ErrorBox, Loading } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { runTone, stateLabel } from "@/features/agent/model";
 import { StartInvestigation } from "@/features/analyst/StartInvestigation";
 import { coverageLine, LABEL, type Investigation, type Readiness } from "@/features/analyst/model";
@@ -18,10 +18,11 @@ export default function Investigations() {
   const list = useQuery({ queryKey: ["investigations"], queryFn: () => api<Investigation[]>("/v1/investigations"), refetchInterval: 4000 });
   return (
     <>
-      <h1>Security analyst</h1>
-      <p className="muted">
-        A restricted analyst answers questions about recorded executions. It reads evidence of one task through the governed gateway with a read-only grant fixed at an evidence snapshot, and cites what it read. The server checks every citation. It cannot change tasks, policies, approvals or evidence.
-      </p>
+      <PageHeader
+        eyebrow="Investigations"
+        title="Security analyst"
+        lead="A restricted analyst answers questions about recorded executions. It reads evidence of one task through the governed gateway with a read-only grant fixed at an evidence snapshot, and cites what it read. The server checks every citation. It cannot change tasks, policies, approvals or evidence."
+      />
       <p className="an-label" role="note">{LABEL}</p>
       {cfg.error ? <ErrorBox error={cfg.error} retry={() => void cfg.refetch()} /> : cfg.data && (
         <section className={`ag-notice${cfg.data.ready ? " ag-ready" : ""}`} aria-label="Analyst configuration" data-testid="analyst-config">

@@ -9,7 +9,7 @@ import { useEventStream } from "@/lib/events";
 import { useSession } from "@/lib/session";
 import { describeError } from "@/lib/errors";
 import { formatTime, shortId } from "@/lib/format";
-import { Badge, ErrorBox, Loading } from "@/components/ui";
+import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { RunTimeline } from "@/features/agent/RunTimeline";
 import { codeText, runTone, stateLabel, type RunStep } from "@/features/agent/model";
 import { Findings } from "@/features/analyst/Findings";
@@ -55,12 +55,15 @@ export default function InvestigationPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <p><Link href="/app/investigations">← All investigations</Link></p>
-      <div className="ag-head">
-        <h1>Investigation <span className="mono">{shortId(d.id)}</span></h1>
-        <Badge tone={runTone(d.state)}>{stateLabel(d.state)}</Badge>
-        {canCancel(d, me) && <button onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel</button>}
-        {d.terminal && d.requested_by === me.id && <button onClick={() => setRetry((v) => !v)}>Run again</button>}
-      </div>
+      <PageHeader
+        eyebrow="Investigation"
+        title={<>Investigation <span className="mono">{shortId(d.id)}</span></>}
+        actions={<>
+          <Badge tone={runTone(d.state)}>{stateLabel(d.state)}</Badge>
+          {canCancel(d, me) && <button onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel</button>}
+          {d.terminal && d.requested_by === me.id && <button onClick={() => setRetry((v) => !v)}>Run again</button>}
+        </>}
+      />
       {cancel.error && <p className="err" role="alert">{describeError(cancel.error).title}. {describeError(cancel.error).detail}</p>}
       <p className="an-label" role="note" data-testid="analyst-label">{d.label}</p>
       {retry && <StartInvestigation initial={{ target: `${d.target.kind}:${d.target.id}`, question: d.question }} onStarted={(n) => router.push(`/app/investigations/${n.id}`)} />}
