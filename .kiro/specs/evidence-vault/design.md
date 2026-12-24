@@ -44,13 +44,13 @@ bundle/
   keys.json          public keys by key_id
 ```
 
-Distributed as a zip with a deterministic file order. For a sequence range not starting at 1, the bundle includes the `prev_hash` of the first event, which the verifier reports as "range start anchored by an external prev_hash, not verified against genesis" unless the trusted checkpoint is supplied via `--trusted-checkpoint`.
+Distributed as a zip with a deterministic file order. For a sequence range not starting at 1, the bundle includes the `prev_hash` of the first event, which the verifier reports as "range start anchored by an external prev_hash, not verified against genesis". A `--trusted-checkpoint` option to anchor that start is **not implemented**; external anchoring is proposed in [ADR 0006](../../../docs/adr/0006-external-checkpoint-anchoring.md).
 
 Export scope in the slice: sequence range or task id (the events for that task plus all checkpoints). For a task scope, events are not contiguous, so the verifier verifies per-event hash recomputation and signature of checkpoints but reports chain continuity as "not verifiable for non-contiguous export; full-range export recommended". This limit is stated in the bundle and UI.
 
 ## 6. Verifier (`packages/verifier`)
 
-CLI `ab-verify <bundle> [--trusted-key key.pub] [--trusted-checkpoint file] [--json]`.
+CLI `ab-verify <bundle> [--trusted-key <hex Ed25519 public key>] [--json]` (as shipped in `packages/verifier/src/ab_verifier/cli.py`). The key is obtained out of band; without it the result is integrity only.
 
 Dependencies: `cryptography`, `jcs` only. It must not import `agent_boundary` (structural test). Checks:
 

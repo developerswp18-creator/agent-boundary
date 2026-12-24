@@ -255,7 +255,7 @@ Each module lists: problem; users and workflows; requirements; non-functional; f
 - **Frontend.** Timeline scrubber, side-by-side decision diff, divergence highlights, policy version picker.
 - **Backend.** Reconstruction from events; re-evaluation using stored inputs and selected IR; diff engine. No upstream client is constructed in replay code paths.
 - **Persistence.** Reads events, decisions, policy versions. Writes `replay_runs` (analysis records).
-- **Contracts.** `POST /v1/replays` with mode `analytical`; mode `live` requires an approval ID.
+- **Contracts.** Analytical replay is read-only under `GET /v1/replay/...` (replay design D-1: `/v1/replay/tasks/{task_id}/timeline`, `/reproduce`, `/compare?policy_version_id=`). Live re-execution is not part of that namespace; it requires an approval bound to the original call and its route is still to be decided (RP-05, replay design D-3).
 - **Security boundaries.** Analytical mode has no upstream credentials in scope (RP-04). Live mode needs a separate role and approval (RP-05).
 - **Failure modes.** Missing events, failed evidence verification (RP-06), evaluator version mismatch (reported).
 - **Dependencies.** Guardrails, evidence, policy studio.

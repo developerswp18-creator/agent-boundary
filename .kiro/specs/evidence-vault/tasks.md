@@ -21,6 +21,6 @@ Nothing started. Check only after implementation and passing CI. Slice tasks fir
 ## P1
 
 - [ ] T-EV-20 Key rotation. Verify: EV-07.
-- [ ] T-EV-21 Second-language verifier (TypeScript) cross-check on shared test vectors. Verify: both verifiers agree on the corpus.
-- [ ] T-EV-22 In-browser verification with WebCrypto. Verify: Playwright against a real export.
-- [ ] T-EV-23 External checkpoint anchoring design and ADR. Verify: ADR reviewed.
+- [x] T-EV-21 Second-language verifier (TypeScript) cross-check on shared test vectors. Verify: both verifiers agree on the corpus: web unit tests with `AB_REQUIRE_AGREEMENT=1` and `scripts/check_vitest_agreement.py` report 82 vectors, 83 checks (81 same result, 1 documented difference `zip-bzip2`: Python verifies bzip2 entries, the browser reports unsupported; 1 coverage), 323/323 web unit tests passed, 0 skipped. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/51594658849)
+- [x] T-EV-22 In-browser verification with WebCrypto (`/app/evidence/verify`, offline, no upload). Verify: Playwright `evidence-verify.spec.ts` against a real export (6 tests; 83/83 Playwright passed on develop). (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/51594658849)
+- [x] T-EV-23 External checkpoint anchoring design and ADR. Verify: ADR reviewed. ADR 0006 was reviewed by the maintainer on 2026-12-24; it stays `proposed` with open questions (multiple trusted keys across rotation, pin wording), and nothing in it is implemented. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/51594658792)
