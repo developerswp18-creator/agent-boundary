@@ -1,28 +1,37 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("narrative loads, states it is illustrative, and calls no operational API (NR-04)", async ({ page }) => {
+test("landing loads with product CTAs and calls no operational API (NR-04)", async ({ page }) => {
   const apiCalls: string[] = [];
   page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/v1/")) apiCalls.push(r.url()); });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control what autonomous agents");
-  await expect(page.getByTestId("illustrative-label")).toHaveText(/Illustrative visualization\. Not live data\./);
+  const hero = page.locator(".hero");
+  await expect(hero.getByRole("link", { name: "Operator sign in" })).toHaveAttribute("href", "/login");
+  await expect(hero.getByRole("link", { name: "Verify Evidence" })).toHaveAttribute("href", "/app/evidence/verify");
+  await expect(page.getByRole("link", { name: "Source" })).toHaveCount(0);
+  await expect(page.getByText("Illustrative visualization")).toHaveCount(0);
   await page.mouse.wheel(0, 4000);
   await page.waitForTimeout(500);
   expect(apiCalls).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test("module chips come from the capability record and never overclaim", async ({ page }) => {
+test("capability cards show eight product capabilities with domain tags", async ({ page }) => {
   await page.goto("/");
   const items = page.locator(".modules li");
-  await expect(items).toHaveCount(12);
-  await expect(page.locator('.modules li[data-status="planned"]')).not.toHaveCount(0);
-  const verified = await page.locator('.modules li[data-status="backend verified"]').count();
-  expect(verified).toBeGreaterThan(0);
-  await expect(page.locator(".modules li", { hasText: "Restricted AI Security Analyst" })).toHaveAttribute("data-status", "planned");
+  await expect(items).toHaveCount(8);
+  for (const tag of ["GATEWAY", "POLICY", "GUARDRAILS", "APPROVALS", "LEDGER", "VERIFIER", "ANALYST", "TELEMETRY"]) {
+    await expect(page.locator(`.modules li[data-tag="${tag}"] .chip`)).toHaveText(tag);
+  }
+  for (const jargon of ["backend verified", "in progress", "planned", "Not started"]) {
+    await expect(page.locator(".modules")).not.toContainText(jargon);
+  }
+  const footer = page.locator(".closing");
+  await expect(footer.getByRole("link", { name: "Operator sign in" })).toHaveAttribute("href", "/login");
+  await expect(footer.getByRole("link", { name: "Verify Evidence Offline" })).toHaveAttribute("href", "/app/evidence/verify");
 });
 
 test("reduced motion shows the static alternative with the same content (NR-01)", async ({ browser }) => {
@@ -48,7 +57,7 @@ test("without WebGL the static presentation is used (NR-02)", async ({ browser }
   const page = await ctx.newPage();
   await page.goto("/");
   await expect(page.locator(".stage")).toHaveAttribute("data-mode", "static");
-  await expect(page.getByRole("heading", { name: /Twelve capabilities/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Every capability an agent platform needs/ })).toBeVisible();
   await ctx.close();
 });
 

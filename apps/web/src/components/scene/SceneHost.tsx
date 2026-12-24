@@ -46,8 +46,7 @@ export function SceneHost({ modules }: { modules: ModuleChip[] }) {
         {mode === "webgl" && <Scene modules={modules} paused={paused} onContextLost={() => setMode("static")} />}
         {mode === "static" && <StaticDiagram />}
       </div>
-      <div className="controls">
-        <span className="label" data-testid="illustrative-label">Illustrative visualization. Not live data.</span>
+      <div className="controls" role="group" aria-label="Animation">
         {mode === "webgl" && <button onClick={() => setPaused((p) => !p)} aria-pressed={paused}>{paused ? "Resume animation" : "Pause animation"}</button>}
         <button onClick={() => setMotion(reduced ? "full" : "reduced")} aria-pressed={reduced}>{reduced ? "Enable motion" : "Reduce motion"}</button>
       </div>

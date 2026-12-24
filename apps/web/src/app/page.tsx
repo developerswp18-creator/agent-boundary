@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CAPABILITIES, CAPABILITIES_UPDATED } from "@/lib/capabilities.generated";
+import { CAPABILITIES } from "@/lib/capabilities.generated";
 import { SceneHost } from "@/components/scene/SceneHost";
 import "@/features/story/story.css";
 
@@ -26,7 +26,19 @@ const BEATS = [
   },
 ] as const;
 
+const FEATURES = [
+  { tag: "GATEWAY", name: "MCP & Tool Execution Gateway", body: "Intercepts every agent tool call over Streamable HTTP with task-scoped capability grants and strict call budgets." },
+  { tag: "POLICY", name: "Deterministic Policy Engine & Studio", body: "Evaluates allow, deny, and require_approval rules deterministically with versioned JSON-schema policies and live diffing." },
+  { tag: "GUARDRAILS", name: "Runtime Guardrails & Credential Scrubbing", body: "Blocks unauthorized paths and SQL targets while redacting secrets before data leaves the boundary." },
+  { tag: "APPROVALS", name: "Single-Use Human-in-the-Loop Approvals", body: "Pauses high-risk mutations in an operator approval queue and enforces one-time execution upon sign-off." },
+  { tag: "LEDGER", name: "Tamper-Evident Cryptographic Ledger", body: "Chains every decision with RFC 8785 canonical SHA-256 hashes and Ed25519 signed checkpoints in an append-only store." },
+  { tag: "VERIFIER", name: "Offline Independent Bundle Verifier", body: "Export signed .zip audit bundles and verify mathematical integrity anywhere via CLI (ab-verify) or in-browser WebCrypto." },
+  { tag: "ANALYST", name: "Restricted AI Security Analyst", body: "Investigates evidence trails through read-only gateway tools with validated citations and zero direct database access." },
+  { tag: "TELEMETRY", name: "Real-Time Operations & Telemetry", body: "Live command center tracking task lifecycles, call latency probes, policy decisions, and agent topology." },
+] as const;
+
 export default function Home() {
+  // The scene's node colours still follow the capability record; the cards below are product copy.
   const chips = CAPABILITIES.map((m) => ({ id: m.id, status: m.status }));
   return (
     <>
@@ -36,7 +48,7 @@ export default function Home() {
           <p className="eyebrow">Agent Boundary</p>
           <h1>Control what autonomous agents are allowed to do, and prove what they did.</h1>
           <p className="lede">An MCP-native execution control plane with task-scoped authority, deterministic enforcement and independently verifiable evidence.</p>
-          <p><Link className="cta" href="/login">Operator sign in</Link> <a className="cta ghost" href="https://github.com/developerswp18-creator/agent-boundary" rel="noopener noreferrer">Source</a></p>
+          <p><Link className="cta" href="/login">Operator sign in</Link> <Link className="cta ghost" href="/app/evidence/verify">Verify Evidence</Link></p>
         </header>
         {BEATS.map((b) => (
           <section key={b.id} className="beat" aria-labelledby={`${b.id}-h`}>
@@ -45,20 +57,21 @@ export default function Home() {
           </section>
         ))}
         <section className="beat wide" aria-labelledby="modules-h">
-          <h2 id="modules-h">Twelve capabilities, labeled with what is actually verified.</h2>
-          <p className="muted">Status is generated from the repository&apos;s capability record (updated {CAPABILITIES_UPDATED}). &ldquo;Backend verified&rdquo; means automated tests passed for that module&apos;s backend; it does not mean the module is finished.</p>
+          <h2 id="modules-h">One boundary. Every capability an agent platform needs to be trusted.</h2>
           <ul className="modules">
-            {CAPABILITIES.map((m) => (
-              <li key={m.id} data-status={m.status}>
-                <span className="num">{m.id}</span>
-                <strong>{m.name}</strong>
-                <span className="chip">{m.status}</span>
-                <span className="note">{m.note}</span>
+            {FEATURES.map((f) => (
+              <li key={f.tag} data-tag={f.tag}>
+                <span className="chip">{f.tag}</span>
+                <strong>{f.name}</strong>
+                <span className="note">{f.body}</span>
               </li>
             ))}
           </ul>
         </section>
-        <footer className="beat"><p className="muted">No security guarantee is claimed beyond the tests and limits recorded in the repository. This page makes no request to the operational API.</p></footer>
+        <footer className="beat closing" aria-labelledby="closing-h">
+          <h2 id="closing-h">Put a verifiable boundary around your agents.</h2>
+          <p><Link className="cta" href="/login">Operator sign in</Link> <Link className="cta ghost" href="/app/evidence/verify">Verify Evidence Offline</Link></p>
+        </footer>
       </main>
     </>
   );

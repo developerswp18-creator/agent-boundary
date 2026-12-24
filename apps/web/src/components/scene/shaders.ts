@@ -51,7 +51,8 @@ void main() {
   vAlpha = alpha * uIntensity;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uPixelRatio * (2.4 + 3.0 * aSeed.z) * (14.0 / -mv.z), 1.0, 14.0);
+  // Fine telemetry streams: small points, capped so nothing reads as a blob behind text.
+  gl_PointSize = clamp(uPixelRatio * (1.3 + 1.9 * aSeed.z) * (13.0 / -mv.z), 1.0, 6.5);
 }
 `;
 
@@ -63,12 +64,13 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r = length(c);
   if (r > 0.5) discard;
-  float soft = smoothstep(0.5, 0.05, r);
-  vec3 col = vec3(0.55, 0.65, 0.8);
-  if (vClass > 0.5 && vClass < 1.5) col = vec3(0.37, 0.95, 1.0);
+  float soft = smoothstep(0.5, 0.12, r);
+  float core = smoothstep(0.22, 0.0, r);  // bright centre for a luminous trail
+  vec3 col = vec3(0.6, 0.72, 0.9);
+  if (vClass > 0.5 && vClass < 1.5) col = vec3(0.22, 0.74, 0.97);
   else if (vClass > 1.5 && vClass < 2.5) col = vec3(1.0, 0.36, 0.48);
   else if (vClass > 2.5) col = vec3(1.0, 0.76, 0.37);
-  gl_FragColor = vec4(col, soft * vAlpha);
+  gl_FragColor = vec4(col * (1.0 + 0.8 * core), min(1.0, (soft * 0.85 + core * 0.5) * vAlpha));
 }
 `;
 
@@ -94,12 +96,13 @@ varying vec3 vNormalW;
 varying vec3 vViewDir;
 void main() {
   vec2 g = abs(fract(vUv * vec2(24.0, 16.0)) - 0.5);
-  float grid = smoothstep(0.47, 0.5, max(g.x, g.y));
+  float grid = smoothstep(0.485, 0.5, max(g.x, g.y));
   float fres = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 2.0);
   float ripple = 0.5 + 0.5 * sin(length(vUv - 0.5) * 38.0 - uTime * 1.6);
   float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) *
                smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-  float a = (0.05 + grid * 0.5 + fres * 0.5 + ripple * 0.06) * edge * uStrength;
-  gl_FragColor = vec4(vec3(0.37, 0.95, 1.0) * (0.6 + 0.4 * ripple), a);
+  float a = (0.08 + grid * 0.9 + fres * 0.9 + ripple * 0.08) * edge * uStrength;
+  vec3 c = mix(vec3(0.22, 0.74, 0.97), vec3(0.2, 0.83, 0.6), vUv.y);  // sky to emerald
+  gl_FragColor = vec4(c * (0.9 + 0.45 * ripple), min(1.0, a));
 }
 `;
