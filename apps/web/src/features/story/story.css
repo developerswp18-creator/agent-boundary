@@ -65,3 +65,17 @@
 .closing { min-height: 60vh; }
 .closing h2 { max-width: 22ch; }
 .closing p { background: none; padding: 0; margin-left: 0; }
+
+/* Phase 009: text always readable over the scene.
+   A fixed left-to-right scrim sits between the canvas (z 0) and the copy (z 2) at every scroll
+   position; on narrow screens, where text spans the width, it is evenly dark. */
+.stage::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(6, 10, 18, 0.94) 0%, rgba(6, 10, 18, 0.84) 44%, rgba(6, 10, 18, 0.25) 75%, rgba(6, 10, 18, 0.1) 100%); }
+@media (max-width: 899px) { .stage::after { background: rgba(6, 10, 18, 0.78); } }
+.hero::before { display: none; }
+.hero h1, .beat h2 { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 24px rgba(6, 10, 18, 0.9); }
+.lede, .beat p { background: rgba(6, 10, 18, 0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border: 1px solid rgba(36, 48, 64, 0.45); border-radius: 10px; padding: 0.7rem 0.9rem; margin-left: -0.9rem; }
+.lede { max-width: 40rem; }
+.modules li { background: rgba(10, 14, 22, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.closing p { background: none; border: 0; padding: 0; margin-left: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }

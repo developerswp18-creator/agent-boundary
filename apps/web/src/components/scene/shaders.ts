@@ -51,7 +51,8 @@ void main() {
   vAlpha = alpha * uIntensity;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uPixelRatio * (2.4 + 3.0 * aSeed.z) * (14.0 / -mv.z), 1.0, 14.0);
+  // Fine telemetry streams: small points, capped so nothing reads as a blob behind text.
+  gl_PointSize = clamp(uPixelRatio * (1.0 + 1.4 * aSeed.z) * (12.0 / -mv.z), 1.0, 5.0);
 }
 `;
 
@@ -63,12 +64,12 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r = length(c);
   if (r > 0.5) discard;
-  float soft = smoothstep(0.5, 0.32, r);
-  vec3 col = vec3(0.66, 0.76, 0.9);
+  float soft = smoothstep(0.5, 0.18, r);
+  vec3 col = vec3(0.5, 0.6, 0.75);
   if (vClass > 0.5 && vClass < 1.5) col = vec3(0.37, 0.95, 1.0);
   else if (vClass > 1.5 && vClass < 2.5) col = vec3(1.0, 0.36, 0.48);
   else if (vClass > 2.5) col = vec3(1.0, 0.76, 0.37);
-  gl_FragColor = vec4(col * 1.15, min(1.0, soft * vAlpha * 1.25));
+  gl_FragColor = vec4(col, soft * vAlpha * 0.55);
 }
 `;
 
