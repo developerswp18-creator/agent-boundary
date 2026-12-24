@@ -373,3 +373,81 @@ def test_bzip2_archives_still_verify(tmp_path):
         for p in sorted(d.iterdir()):
             zf.write(p, p.name)
     assert verify_bundle(z).ok
+
+
+# ---- archives that zipfile rejects with exceptions other than BadZipFile -----------------------
+# Test fixtures: each archive is a valid bundle written by zipfile, then byte-patched by hand to
+# carry one unsupported feature or defect in the events.jsonl entry. The CLI runs in a subprocess so
+# that its real exit code and stderr are checked: exit 2 with a reason, never a traceback.
+
+
+def _patched_zip(tmp_path, patch, deflate=False):
+    import struct
+    import zipfile
+
+    d = write(tmp_path, build())
+    z = tmp_path / "patched.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED if deflate else zipfile.ZIP_STORED) as zf:
+        for p in sorted(d.iterdir()):
+            zf.write(p, p.name)
+    data = bytearray(z.read_bytes())
+    count, _size, pos = struct.unpack_from("<HII", data, data.rindex(b"PK\x05\x06") + 10)
+    entries = {}
+    for _ in range(count):  # central directory: offset of each record and of its local header
+        n, m, k = struct.unpack_from("<HHH", data, pos + 28)
+        (local,) = struct.unpack_from("<I", data, pos + 42)
+        entries[bytes(data[pos + 46:pos + 46 + n])] = (pos, local)
+        pos += 46 + n + m + k
+    patch(data, *entries[b"events.jsonl"])
+    z.write_bytes(bytes(data))
+    return z
+
+
+def _assert_clean_exit_2(bundle, reason):
+    import subprocess
+
+    res = subprocess.run([sys.executable, "-m", "ab_verifier.cli", str(bundle)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         timeout=120, check=False)
+    assert res.returncode == 2, res.stderr
+    assert "Traceback" not in res.stderr
+    assert res.stderr.startswith("error: cannot read bundle: "), res.stderr
+    assert reason in res.stderr, res.stderr
+
+
+def test_encrypted_entry_is_malformed_without_a_traceback(tmp_path):
+    def patch(data, cd, _local):
+        data[cd + 8] |= 0x01  # general purpose flag bit 0: the entry is encrypted
+
+    _assert_clean_exit_2(_patched_zip(tmp_path, patch), "is encrypted")
+
+
+def test_unsupported_compression_method_is_malformed_without_a_traceback(tmp_path):
+    def patch(data, cd, _local):
+        data[cd + 10:cd + 12] = (99).to_bytes(2, "little")  # method 99 (AES)
+
+    _assert_clean_exit_2(_patched_zip(tmp_path, patch), "unsupported archive feature")
+
+
+def test_unsupported_zip_version_is_malformed_without_a_traceback(tmp_path):
+    def patch(data, cd, _local):
+        data[cd + 6:cd + 8] = (64).to_bytes(2, "little")  # version needed to extract: 6.4
+
+    _assert_clean_exit_2(_patched_zip(tmp_path, patch), "zip file version 6.4")
+
+
+def test_corrupt_deflate_data_is_malformed_without_a_traceback(tmp_path):
+    def patch(data, _cd, local):
+        n = int.from_bytes(data[local + 26:local + 28], "little")
+        m = int.from_bytes(data[local + 28:local + 30], "little")
+        data[local + 30 + n + m] = 0xFF  # first deflate block has the reserved block type 3
+
+    _assert_clean_exit_2(_patched_zip(tmp_path, patch, deflate=True), "corrupt archive data")
+
+
+def test_utf8_flagged_name_that_is_not_utf8_is_malformed_without_a_traceback(tmp_path):
+    def patch(data, cd, _local):
+        data[cd + 9] |= 0x08  # general purpose flag bit 11: the name is UTF-8
+        data[cd + 46] = 0xFF  # but 0xFF never occurs in UTF-8
+
+    _assert_clean_exit_2(_patched_zip(tmp_path, patch), "entry name is not valid UTF-8")

@@ -10,8 +10,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import lzma
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -166,6 +168,15 @@ def _read_files(path: Path) -> dict[str, bytes]:
                     files[info.filename] = zf.read(info)
     except (OSError, zipfile.BadZipFile) as exc:
         raise BundleFormatError(f"cannot read bundle: {exc}") from exc
+    # zipfile also raises the following, while opening the archive (central directory) or while
+    # reading an entry. Each one means the archive is malformed (exit 2), so none may escape.
+    except UnicodeDecodeError as exc:  # an entry flagged as UTF-8 whose name is not UTF-8
+        raise BundleFormatError("cannot read bundle: entry name is not valid UTF-8") from exc
+    except RuntimeError as exc:  # includes NotImplementedError: encryption, method, zip version
+        raise BundleFormatError(
+            f"cannot read bundle: unsupported archive feature: {exc}") from exc
+    except (zlib.error, EOFError, lzma.LZMAError, ValueError) as exc:  # damaged data
+        raise BundleFormatError(f"cannot read bundle: corrupt archive data: {exc}") from exc
     return files
 
 
