@@ -126,9 +126,19 @@ Connect any MCP client to `http://127.0.0.1:8000/mcp` with `Authorization: Beare
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SECURITY.md`](SECURITY.md).
 
-## AI-assisted development
+## AI tooling disclosure
 
-This project is built with an AI coding agent (Kiro). Commits carry an `Assisted-by` trailer. See [`docs/ai-assisted-development.md`](docs/ai-assisted-development.md).
+AI coding and engineering assistants were used during development: **Kiro**, **ChatGPT / Codex** and **Google Gemini**. They were used for architectural planning, code drafting, test generation, documentation and technical review. Commits written with an AI agent carry an `Assisted-by` trailer.
+
+The human team, Hamza Azam, Atiya and Gulshair, verified and integrated the following:
+
+- architectural decisions;
+- security invariants;
+- database privilege boundaries;
+- live verification runs;
+- final code reviews.
+
+AI output was accepted only after it passed the repository's automated tests and checks and human review. Details: [`docs/ai-assisted-development.md`](docs/ai-assisted-development.md).
 
 ## License
 
