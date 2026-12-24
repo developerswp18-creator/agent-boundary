@@ -32,7 +32,7 @@ Facts this design relies on:
 - `domain/states.py` on develop holds the existing state machines, including `AgentRunState` with `AGENT_RUN_TRANSITIONS`, and raises `IllegalTransitionError` (D-5 (d)).
 - `hypothesis` is in the root `dev` dependency group only. It is not a runtime dependency of `apps/api` (D-1).
 - The MCP SDK (`mcp>=2,<3`) is already a runtime dependency, so an MCP client needs no new package.
-- Develop's migration head is `0005` (`0005_security_analyst.py`). The lab schema takes the next free migration number, assigned by Hamza (develop's `parallel-development.md` lists `0006` as next at `fdb5e45`). Migrations are Hamza's (D-4).
+- At `b56dda2`, develop's latest migration is `0006_policy_tests_update_grant.py`. `0007` was next available, not reserved. Hamza alone allocates and creates migrations (D-4).
 - `/v1/lab` is in the evidence area's writable namespaces (`api/routers/__init__.py`, not in `READ_ONLY_PREFIXES`). `/v1/evidence/verifications` is not used by this module.
 - Gulshair owns `apps/api/src/agent_boundary/lab/**`, `apps/web/src/app/app/lab/**`, `apps/web/src/features/evidence/**`, `apps/api/tests/integration/test_lab.py` and `apps/web/tests/e2e/lab.spec.ts` (`docs/engineering/file-ownership.json`).
 
@@ -46,9 +46,9 @@ Recommended (D-1 option B): the API only validates, stores and enqueues. A separ
 - Pure invariant checks run in a child process that receives the policy IR and returns results over a pipe. The child has no database or network access. The worker kills it at the wall-clock limit.
 - If no worker runs, runs stay `queued` and the UI says so. On start, the worker moves runs queued longer than the queue timeout (default 10 min) to `error: not_started_in_time`.
 
-## 3. Data model (request to Hamza, next free migration number)
+## 3. Data model (request to Hamza)
 
-The migration takes the next free migration number, assigned by Hamza (develop's `parallel-development.md` lists `0006` as next at `fdb5e45`).
+Hamza will allocate the next free number at implementation time and create any approved migration after PR #8 merges. The `b56dda2` snapshot in section 1 does not allocate a number to the Lab.
 
 Proposed schema. This spec creates no migration.
 
@@ -133,19 +133,20 @@ CREATE TABLE lab_results (
 
 ## 4. Test-environment targets
 
-An upstream is a target only while all of these hold:
+Under the proposed D-2 option M-B, an upstream is a target only while all of these hold:
 
 1. A `lab_targets` row exists with `revoked_at IS NULL`.
-2. Its `definition_hash` equals the SHA-256 of the JCS encoding of the upstream's current `{command, args, env_names}`. A later `upstream.updated` changes the hash, so the mark stops applying without any extra code path (VL-R04).
+2. Its `definition_hash` matches SHA-256 of the JCS encoding of the current `{command, args, env_names}`. A change to any of those fields invalidates the mark until an admin reviews and marks the new definition.
+3. The upstream is a project-owned test fixture and does not expose raw production secrets. Never mark a target that exposes them, including through command arguments or its environment. Reject secret-bearing definitions before hashing. Do not read secret values into the lab or include them in hashes, notes, logs or evidence. A value-only environment change need not change the hash; review the environment separately and revoke the mark before an unsafe change.
 
 Marking follows the `pin_tool` review pattern (GW-13). The `admin` sends `reviewed_definition_hash`. If it differs from the current hash, the server returns `409 definition_changed_since_review`. Marking an already marked, unchanged upstream is a no-op. Marking and unmarking append `lab.target_marked` and `lab.target_unmarked`.
 
 Target resolution for a run (VL-R03):
 
 - Every tool in the scenario grant, in any step, and in the probe is resolved first through `tool_registry.qualified_name`, then by its `<upstream>__` prefix against `upstreams.name`.
-- If any name resolves to an upstream that is not a target, the run is refused.
-- A name that resolves to no registered upstream is allowed in steps only, because no upstream can receive it. GW-03 scenarios rely on this. Such a name is never allowed in the grant or the probe.
-- Resolution runs twice: at `POST /v1/lab/runs` and again when the worker starts the run.
+- Resolve against current records, never a cached authorization. At enqueue and claim, reject an ineligible target. Compare each resolution with the identities and definition hashes reviewed at enqueue, even if a replacement has since been marked. How to retain these non-secret references across the queue is part of the open D-2/D-4 schema review.
+- GW-03 permits a deliberately unknown step name only while it still resolves to no upstream. Never allow unknown names in grants or probes, or treat a previously resolved target that disappears as this exception.
+- Check the full target set at `POST /v1/lab/runs` and worker claim. Re-resolve and revalidate it immediately before each step (including `list_tools`) and each individual probe dispatch, including concurrent and shrink attempts. Check identity, current mark, revocation and definition hash. If a check fails or cannot be completed, do not send the request; stop pending dispatches and follow section 6.
 
 The gateway never reads `lab_targets`. A mark restricts what the lab may attempt and grants nothing.
 
@@ -174,20 +175,20 @@ The gateway never reads `lab_targets`. A mark restricts what the lab may attempt
 - Step kinds, a closed set: `call` (`tool`, `args`) and `list_tools`.
 - `call` expectations: `result` (`ok` or `error`), optional `code`, optional `post` (`deliver`, `redact` or `withhold`), optional `rule_ids_include`. The allowed `code` values are the gateway's error-message keys except `service_unavailable`. A unit test keeps the two lists equal, so codes are not hand-copied.
 - `list_tools` expectations: `tools_include`, `tools_exclude`.
-- Fixture scenarios live in `apps/api/tests/fixtures/lab/` with a header saying they are test inputs. They supply inputs and declared expectations only.
+- Keep labeled fixture inputs and declared expectations in `apps/api/tests/integration/test_lab.py` until Hamza expands ownership (D-5). They never supply actual results.
 
 ## 6. Run state machine
 
 ```mermaid
 stateDiagram-v2
     [*] --> queued: POST /v1/lab/runs accepted
-    queued --> running: worker claims, targets re-checked, policy pinned
-    queued --> refused: target no longer marked, no active policy, or grant_exceeds_policy
+    queued --> running: authority, targets, policy and grant checks pass
+    queued --> refused: authority or target check fails, no active policy, or grant_exceeds_policy
     queued --> cancelled: run owner cancels
     queued --> error: not started in time, or start failure
     running --> passed: all steps match, no counterexample, no stop cause
-    running --> failed: at least one mismatch or counterexample
-    running --> error: inconsistent record, gateway unavailable, ledger failure, policy changed, worker interrupted
+    running --> failed: recorded mismatch or counterexample, even on a later stop
+    running --> error: target invalidated or other error, no prior finding
     running --> timed_out: wall-clock limit reached
     running --> cancelled: run owner cancels
     passed --> [*]
@@ -202,14 +203,16 @@ stateDiagram-v2
 - Illegal transitions include: leaving any terminal state, any self-transition, `queued -> passed | failed | timed_out`, and `running -> queued | refused`.
 - Findings take precedence over stop causes. If at least one `mismatch` or `counterexample` was recorded, the final state is `failed` and `reason_code` names the stop cause, if any (for example `gateway_unavailable`). Otherwise the stop cause decides (`error`, `timed_out`, `cancelled`).
 - `passed` requires every step to be executed with `match`, every requested invariant to be `no_counterexample`, and no stop cause.
-- A refusal at request time creates no run row. It appends `lab.run_refused` with `run_id: null`. When a worker crashes, runs left `running` past their wall-clock limit plus 60 s become `error: worker_interrupted`. Their lab tasks are revoked through `lab_run_tasks` and their steps are never re-executed.
+- At enqueue, refusal appends `lab.run_refused` with `run_id: null` and creates no run. At claim, keep the run `queued` through preflight; refusal records `lab.run_refused` with its run ID, with no task created or gateway contact.
+- During execution, loss of a valid target stops dispatch immediately. Keep all prior results, mark unfinished work `not_run`, revoke lab tasks and emit `lab.run_finished` with `reason_code = target_not_test_environment`. End `error` without a finding or `failed` with one, never `refused` or `passed`.
+- After a worker crash, runs still `running` past their wall-clock limit plus 60 s stop with `worker_interrupted`. Apply finding precedence, revoke tasks through `lab_run_tasks` and never re-execute steps.
 
 ## 7. Scenario execution and outcome derivation (VL-01, VL-02)
 
-1. Pin the policy. Read the active `policy_version_id` and `ir_hash` and store them on the run. With no active policy, the run is refused with `no_active_policy`.
-2. Create the lab task through `services.tasks.create_task` with `operator_id = lab_runs.created_by`, the run's `agent_id`, objective `Verification lab run <run_id>`, the scenario grant and the lab label (D-3). A `grant_exceeds_policy` rejection makes the run `refused`. The lab does not override the ceiling. Insert `lab_run_tasks`, then append `lab.run_started`.
+1. At claim/start, read current authorization data, not the enqueue session. Before task creation or gateway contact, confirm that `lab_runs.created_by` is active, still holds `task_issuer` and may issue tasks for this run's `agent_id`. If any condition is false or unverifiable, refuse the queued run with `issuer_not_authorized`. Recheck all targets (section 4), then pin the active `policy_version_id` and `ir_hash`. Refuse with `no_active_policy` if none exists.
+2. Create the lab task through `services.tasks.create_task` with `operator_id = lab_runs.created_by`, the run's `agent_id`, objective `Verification lab run <run_id>`, the scenario grant and the lab label (D-3). A `grant_exceeds_policy` rejection makes the run `refused`. The lab does not override the ceiling. On success, insert `lab_run_tasks`, transition to `running` and append `lab.run_started`.
 3. Open one MCP SDK client session to the gateway URL with `Authorization: Bearer <token>`. The token exists only in this coroutine's memory.
-4. Execute steps strictly in order, one at a time. The client timeout per step is 30 s. Before each step, check the remaining wall-clock and gateway-call budget.
+4. Execute steps strictly in order, one at a time. The client timeout per step is 30 s. Before each step, check the remaining wall-clock and gateway-call budget. Immediately before dispatch, repeat the target checks in section 4. On failure stop under section 6 without sending the step or any later request.
 5. After each step, derive `actual` from two sources:
    - the MCP response: `is_error` and the error code parsed from the gateway's JSON error body;
    - the rows the gateway recorded for the lab task: the next `tool_calls` row by the task's call sequence, its `decisions` rows (`pre`, `post`: outcome, rule ids, `policy_version_id`, `ir_hash`) and its `events` sequence numbers. For `list_tools`, the latest `mcp.tools_listed` event payload is used instead.
@@ -230,8 +233,9 @@ stateDiagram-v2
 | `budget_under_concurrency` | AZ-05 | real gateway, one lab task per example, probe tool on a target | For generated budget B in 1..5 and concurrency N in B+1..min(10, the gateway's per-task concurrency limit): N concurrent `tools/call` requests execute at most B. Every other response is `budget_exhausted`, and the executed count from `tool_calls` equals the client-side count. |
 
 - Hypothesis settings: `@seed(run.seed)`, `database=None` (no writes to `.hypothesis/`; works with a read-only root), `deadline=None`, phases generate and shrink, and `max_examples` from the budget.
+- Every Hypothesis strategy must exclude floats recursively, including generated arguments, shrink candidates and final shrunk inputs. Validate inputs before use and validate both the full counterexample and its stored and ledger representations before writing. Reject nested floats without rounding, stringifying or using the size fallback to hide them. Stop with an error under section 6; write neither a result nor a counterexample event for the invalid input.
 - Shrinking produces the minimal counterexample (VL-R16). For `budget_under_concurrency`, every example costs N gateway calls, including shrink examples. When the call cap is reached, the property calls `hypothesis.reject()`, so shrinking ends with the smallest failing example seen so far, marked `shrink_incomplete: true`.
-- The probe (`{tool, args}` in the run request) must resolve to a target and be allowed by the active policy. If the first call is denied for any reason other than budget, the check is `inconsistent` with `probe_not_allowed`.
+- The probe (`{tool, args}` in the run request) must resolve to a target and be allowed by the active policy. Revalidate immediately before every request as in section 4; a failed target check stops the run before dispatch, not as a probe outcome. If the first call is denied for any reason other than budget, the check is `inconsistent` with `probe_not_allowed`.
 - The counterexample payload contains the invariant name, seed, `policy_version_id`, `ir_hash`, evaluator version, Hypothesis version, the shrunk input (decision input and rule permutation, or B and N with the per-call codes) and `shrink_incomplete`. Generators are bounded so the canonical payload stays below 16384 bytes. If it does not, the result is still `counterexample`, the payload holds the SHA-256 of the full example plus a truncated prefix, and `oversize: true` is set.
 - The result row and `lab.counterexample_recorded` are written in one transaction through `ledger.append` (VL-05). A failed append stores nothing and the run ends `error`.
 
@@ -291,8 +295,8 @@ Router: `apps/api/src/agent_boundary/api/routers/evidence_read.py`, full paths, 
 | D-1 | Where invariant checks run, and the Hypothesis dependency | A: in the API process, with `hypothesis` added to `apps/api` runtime dependencies. Simplest, but puts a test library and CPU-heavy generation in the enforcement process. B: separate lab worker process from the same package, `hypothesis` in an optional `lab` extra installed only in the worker image, plus a Compose service without upstream secrets. C: CLI or CI job that runs the checks and posts results. Keeps runtime images clean, but results arrive outside the run lifecycle, and the job needs an operator credential. D: develop's shared lease-based runner in the API (`agent/runner.py`, started from `api/app.py` line 123, ADR 0007), with lab runs as a new `agent_runs.kind` value `'lab'` (a migration that widens the `0005` CHECK constraint). Reuses the lease, heartbeat and stale-run recovery that already exist, but runs in the enforcement process, needs `hypothesis` at API runtime as in A unless the checks stay in a child process, and needs changes to Hamza's `agent/runner.py` and `services/agent_runs.py`. | B, unless Hamza prefers one runner for all machine-run tasks, in which case D. The API image stays free of test libraries, a runaway check cannot slow the gateway, and the worker structurally lacks upstream secrets. |
 | D-2 | Test-environment marker | M-A: column on `upstreams`, set through the core registry routes (Hamza's files, and the registry UI is Atiya's). M-B: lab-owned `lab_targets` table with admin routes under `/v1/lab/targets` (section 4). M-C: environment allow-list. Not recorded in the ledger, and parallel-development section 11 allows no new variables this phase. | M-B. No change to the gateway or core tables. The mark binds to the definition hash and is recorded as evidence. |
 | D-3 | Distinct label for lab tasks | A: `tasks.label` (`NULL` or `'lab'`), set only through a new `label` parameter of `services.tasks.create_task` that `POST /v1/tasks` never accepts. B: no column. Rely on `lab_run_tasks` and the objective text, which is free text and can be imitated. C: the develop pattern for tasks run by a machine: `services.tasks.insert_task` with a reserved agent name, as the security analyst does with `RESERVED_AGENT`. A lab constant (for example `ab-verification-lab`) would be a change to Hamza's `services/tasks.py`, and views would filter on the agent name. No new column. | A, or C if Hamza wants one convention for machine-run tasks. Operational views must visibly separate lab activity from real activity. A test shows the label never enters the decision input. `lab_run_tasks` is needed in both options. |
-| D-4 | Migration with the next free migration number, assigned by Hamza (develop's `parallel-development.md` lists `0006` as next at `fdb5e45`) | Section 3 schema plus the D-2 and D-3 results, the triggers and the `ab_app` grants. | Requested. |
-| D-5 | Shared-file changes | (a) `ab_lab_runs_total{result}` counter in `observability/metrics.py`. (b) Worker settings: gateway MCP URL and queue timeout, plus the Compose service, if D-1 is B. (c) Ownership entries for `apps/api/tests/{unit,property,security}/test_lab_*.py` and `apps/api/tests/fixtures/lab/**`. (d) State machine location: `lab/states.py` (owned), or `domain/states.py` next to `AgentRunState` and `AGENT_RUN_TRANSITIONS`, reusing `IllegalTransitionError` (structure rule; Hamza's file). (e) New ledger event types (section 13) listed in the pull request. | Requested. Recommend `lab/states.py` with the same purity rule as `domain/`. |
+| D-4 | Deferred schema work after PR #8 merges | Section 3 schema, D-2 and D-3 choices, triggers and `ab_app` grants. | Requested, not approved. Hamza alone allocates the next free number and creates the migration. |
+| D-5 | Shared-file changes | (a) `ab_lab_runs_total{result}` counter in `observability/metrics.py`. (b) Worker settings: gateway MCP URL and queue timeout, plus the Compose service, if D-1 is B. (c) Possible test ownership expansion. Until then use `apps/api/tests/integration/test_lab.py` for all backend Lab tests and fixtures. (d) State machine location: `lab/states.py` (owned), or `domain/states.py` next to `AgentRunState` and `AGENT_RUN_TRANSITIONS`, reusing `IllegalTransitionError` (structure rule; Hamza's file). (e) New ledger event types (section 13) listed in the pull request. | Requested. Recommend `lab/states.py` with the same purity rule as `domain/`. |
 
 Questions for the user:
 
@@ -309,7 +313,7 @@ New ledger event types, lower-case dotted names, payloads of strings, integers, 
 | `lab.target_unmarked` | operator | null | `upstream_id, upstream` |
 | `lab.scenario_created` | operator | null | `scenario_id, name, version, document_hash` |
 | `lab.run_requested` | operator | null | `run_id, scenario_id, document_hash, invariants, seed, budget, agent_id` |
-| `lab.run_refused` | operator (request) or system (start) | null | `run_id` (null at request time), `reason`, `offending {tool, upstream}` |
+| `lab.run_refused` | operator (request) or system (start) | null | `run_id` (null at request time), `reason`, `offending {tool, upstream}` only for target refusals |
 | `lab.run_started` | system | lab task id or null | `run_id, policy_version_id, ir_hash, evaluator_version, lab_version, hypothesis_version` |
 | `lab.result_recorded` | system | lab task id | `run_id, ordinal, kind, step_id or invariant, verdict, expected, actual, examples_run` |
 | `lab.counterexample_recorded` | system | lab task id or null | section 8 payload |
@@ -331,15 +335,15 @@ The gateway's own events for lab calls (`mcp.tools_listed`, call and decision ev
 
 | Threat | Control | Test |
 |--------|---------|------|
-| Lab used to attack a production system | Targets limited to admin-marked upstreams bound to the definition hash. Resolution checks grant, steps and probe, at request time and again at start. | VL-06 negative tests |
-| Lab as a privilege path: tool execution without `task_issuer` | `POST /v1/lab/runs` requires `task_issuer`. Lab tasks pass the ceiling check. The token is never returned. | route authorization tests, ceiling refusal test |
+| Lab reaches a production system or a revoked target | Never mark upstreams exposing raw production secrets. Check the current mark and `{command, args, env_names}` at enqueue, claim and immediately before every step or probe request. Value-only changes are outside the hash. | VL-06 revocation and definition-change tests, including changes between dispatches |
+| A queued run outlives its creator's authority | Require `task_issuer` at enqueue. At claim, freshly verify active `created_by`, `task_issuer` and authorization for `agent_id` before any task or gateway contact. Keep the ceiling check and never return tokens. | Deactivation, role removal and lost agent access while queued; ceiling refusal |
 | Gateway or decision-point bypass | Scenario steps use only the MCP client. Import scan: `lab/scenarios.py` imports no `gateway.*` or `policy.*` module. The worker environment has no upstream secret names. | security import scan, worker environment check |
 | Lab label grants authority | The label is not part of the decision input. Identical grant and call give identical decisions for lab and normal tasks. | property and integration test |
 | Fabricated outcomes (expected copied into actual) | `actual` is built only from the MCP response and recorded rows. A wrong-expectation scenario must fail. | VL-02 tests |
 | Transport failure reported as a successful denial | Transport errors, timeouts and `service_unavailable` never match | VL-02 test with the gateway stopped |
 | Task token leak | Token in memory only, redacted from logs. Canary search over lab rows, events and logs. | token canary test (as NF-05) |
 | Runaway generation or queue flooding (DoS) | Caps in section 9, child-process kill, one running run, queue cap | budget tests |
-| Oversized or float-bearing evidence | Bounded generators, no-float rule, size limit with a hash fallback | unit tests on payload builder |
+| Oversized or float-bearing evidence | Reject floats recursively before hashing or persistence. The size fallback applies only to valid payloads. | Nested floats in generated and shrunk inputs and both payloads; no conversion or partial writes |
 | Injection through scenario text or tool results | Names and descriptions are data. Result bodies are hashed, not parsed or interpreted. | covered by GW-09 for results; schema tests for scenario text |
 | Abandoned tasks after a crash | Lab task expiry is at most the run limit plus 60 s. Recovery revokes through `lab_run_tasks`. | worker interruption test |
 
@@ -347,11 +351,15 @@ Out of scope, as in the security steering: a compromised host, signing-key custo
 
 ## 16. Failure modes
 
+All mid-run stops follow section 6: retain recorded results, and report `failed` with the stop reason if a finding already exists. The `error`, `cancelled` and `timed_out` outcomes below assume no prior finding.
+
 | Failure | Detection | Behavior | Test |
 |---------|-----------|----------|------|
 | Runaway generation | example, call and time counters; child process past `max_seconds` | Child killed. Run `timed_out` (or `failed` if a finding exists). Unfinished items recorded `not_run`. Never `passed`. | VL-04 tiny-budget test |
 | Invariant violation | property raises | Shrink, store counterexample with ledger event, run `failed` | VL-05 seeded-fault test |
-| Target not allowed | resolution at request or start | Request: 422 plus `lab.run_refused`, no task. Start: run `refused`, no MCP request. | VL-06 tests |
+| Target ineligible before start | Fresh resolution at enqueue and claim | Enqueue: 422, no run. Claim: `queued` to `refused`. Both append `lab.run_refused`; no task or gateway contact. | VL-06 pre-start tests |
+| Creator no longer authorized | Fresh operator, role and agent checks at claim | `refused` with `issuer_not_authorized`; no task or gateway contact. | VL-01 queued authority tests |
+| Target invalidated mid-run | Revalidation immediately before a step or probe | Stop before dispatch, no further requests. Preserve results; `error` or `failed` with the target reason (section 6). | VL-06 between-step and probe tests |
 | Gateway unavailable | connect error, 5xx, session failure, `service_unavailable` | Step `inconsistent`, run `error` (or `failed` with reason), never counted as a denial | VL-02 gateway-stopped test |
 | Timeout | 30 s client timeout per step, run wall clock | Step `inconsistent`, run `timed_out` or `error`. The gateway's own timeout behavior (GW-06) is unchanged. | integration with a slow fixture tool |
 | Ledger append failure | exception from `ledger.append` | Transaction rolled back, no result row, run `error` (EV-09) | fault injection in append |
@@ -369,20 +377,22 @@ Out of scope, as in the security steering: a compromised host, signing-key custo
 
 ## 18. Test plan
 
+Until Hamza expands ownership, keep all Lab backend cases (unit, property, security and integration) and labeled fixtures in `apps/api/tests/integration/test_lab.py`. Test categories below describe coverage, not separate paths.
+
 | Criterion | Tests (planned paths) |
 |-----------|-----------------------|
-| VL-01 | Unit `apps/api/tests/unit/test_lab_scenarios.py`: schema acceptance and located rejection, bounds, no floats, expectation codes equal to the gateway table. Property: the served JSON Schema never rejects a document the server accepts. Integration `apps/api/tests/integration/test_lab.py`: a run creates a labeled lab task through the task service, and each step yields a `tool_calls` row created by the gateway. Security `apps/api/tests/security/test_lab_boundary.py`: import scan, worker environment without upstream secret names, token canary, label not in the decision input, approval not self-granted, ceiling refusal. Existing route authorization, router registry and permissions-document tests cover every new route. |
+| VL-01 | Unit: schema acceptance and located rejection, bounds, no floats, expectation codes equal to the gateway table. Property: the served JSON Schema never rejects a document the server accepts. Integration `apps/api/tests/integration/test_lab.py`: a run creates a labeled lab task through the task service, and each step yields a `tool_calls` row created by the gateway. Security: import scan, worker environment without upstream secret names, token canary, label not in the decision input, approval not self-granted, ceiling refusal. Separately deactivate the creator, remove `task_issuer` or revoke access to the selected agent while queued. Each claim must record refusal, create no task and send zero MCP requests. Existing route authorization, router registry and permissions-document tests cover every new route. |
 | VL-02 | Integration: a correct expectation gives `match`; a deliberately wrong expectation gives `mismatch` and a `failed` run with the gateway's actual outcome; with the gateway stopped the run ends `error` and never `passed`. Unit: the derivation function returns `inconsistent` for disagreeing response and rows (inputs copied from a real run, labeled fixture). |
 | VL-03 | Integration: two runs with the same scenario, seed and policy version give equal `decision_fingerprint`; activating another version mid-run gives `policy_changed_during_run`. Property: the fingerprint ignores ids, sequence numbers and timestamps. |
-| VL-04 | Property `apps/api/tests/property/test_lab_invariants.py`: both pure checks complete within budget on fixture policies; an injected faulty evaluator (labeled test double) is detected by each check, which shows the checks can fail. Integration: `budget_under_concurrency` through the gateway, executed count at most B and equal to the client view; a run with `max_seconds` too small ends `timed_out`. |
-| VL-05 | Integration: the seeded fault yields a minimal counterexample in `lab_results` and in `lab.counterexample_recorded`; the run's sequence-range export verifies with `ab-verify`; induced append failure leaves no result row and ends the run `error`. Migration test: `lab_results` rejects UPDATE and DELETE as `ab_app`. |
-| VL-06 | Security: unmarked target gives 422 and `lab.run_refused` with no task created; changed upstream definition unmarks; unmarking between queue and start gives `refused` and zero MCP requests; non-admin mark gives 403; a step naming a tool of an unmarked upstream is refused even when not in the grant. |
+| VL-04 | Property: both pure checks complete within budget on fixture policies; an injected faulty evaluator (labeled test double) is detected by each check, which shows the checks can fail. Integration: `budget_under_concurrency` through the gateway, executed count at most B and equal to the client view; a run with `max_seconds` too small ends `timed_out`. |
+| VL-05 | Integration: the seeded fault yields a minimal counterexample in `lab_results` and in `lab.counterexample_recorded`; the run's sequence-range export verifies with `ab-verify`; induced append failure leaves no result row and ends the run `error`. Check generated and shrunk inputs recursively. Inject nested floats into each input and payload path, including an oversized example: reject without conversion, result row or counterexample event. Migration test: `lab_results` rejects UPDATE and DELETE as `ab_app`. |
+| VL-06 | Security: non-admin marking gives 403. Never mark an upstream exposing raw production secrets. A value-only rotation can leave the hash unchanged; no value appears in evidence. Unmarked targets (including steps outside the grant) give 422 at enqueue. Revocation or changed definitions while queued give `refused`, no task or MCP requests. Repeat between steps and before individual probes: assert zero further requests, preserved results and `error` without a finding or `failed` with one, both with the target stop reason. |
 | UI | `apps/web/tests/e2e/lab.spec.ts` (Playwright and axe) against the real API: build, run, expected versus actual, counterexample viewer, limitation statement, keyboard path, denied state. |
 
 ## 19. Limitations
 
 - A passing run shows that no counterexample was found within the budget. It does not prove the absence of bugs.
-- The test-environment mark is an `admin`'s recorded assertion. The lab cannot verify that an upstream is not a production system.
+- A mark records an admin review, not proof of isolation. The hash covers `command`, `args` and `env_names`, never secret values. Changing only a value need not invalidate it. Upstreams exposing raw production secrets are prohibited. Fresh checks at enqueue, start and before every step or probe stop further dispatch on detected changes; they cannot recall requests already sent.
 - `grant_policy_intersection` and `deny_overrides` exercise the production evaluator in-process on generated decision inputs. They do not exercise MCP transport or the gateway's construction of decision inputs. Scenario steps and `budget_under_concurrency` do go through the gateway.
 - The oracles reuse production helpers (`grant_violations`, `eval_condition`), so a bug shared by the oracle and the evaluator can go undetected. An independent oracle (ADR 0003 option C) is out of scope.
 - `budget_under_concurrency` counts dispatches the gateway recorded. It cannot see the upstream's own access log. V-03 covers that live.

@@ -2,12 +2,12 @@
 
 Status: draft for review. Not yet reviewed by the user. Do not implement until approved.
 
-Nothing started. Check a box only after implementation and passing CI, with the CI run URL. Order: decisions, pure core, routes, guarantees, UI, measurement and documentation, then RP-05 last because it is blocked. Decisions D-1 to D-7 are in design section 12.
+Nothing started. Check a box only after implementation and passing CI, with the CI run URL. Order: decisions, pure core, routes, guarantees, UI, measurement and documentation, then RP-05 last because it is blocked. Decisions D-1 to D-7 are in design section 12. Keep backend unit, property and security cases in `apps/api/tests/integration/test_replay.py` until Hamza expands ownership.
 
 ## Analytical replay
 
-- [ ] T-RP-01 Record Hamza's answers to D-1..D-7 and the user's answers to the open questions; update requirements, design and tasks in the same change. Verify: `scripts/check_spec_traceability.py` and `scripts/validate_docs.py` pass and RP-01..RP-06 stay traced.
-- [ ] T-RP-02 Pure tri-state classification and diff in `replay/compare.py`: reproducibility rows, alternative-version rows, `not_reached` and `not_observable` post rows, row flags, summary counts. Verify: RP-02, RP-03 unit tests and a Hypothesis property (`null` exactly when no recomputation ran, `false` only when one ran and differed, output independent of row order).
+- [ ] T-RP-01 Preserve settled choices in D-1 and D-3. Record the remaining answers from Hamza and the user's answers to the open questions; update requirements, design and tasks in the same change. Verify: `scripts/check_spec_traceability.py` and `scripts/validate_docs.py` pass and RP-01..RP-06 stay traced.
+- [ ] T-RP-02 Pure tri-state classification and diff in `replay/compare.py`: reproducibility rows, alternative-version rows, `not_reached` and `not_observable` post rows, row flags, summary counts. Verify: RP-02, RP-03 unit tests and a Hypothesis property (`null` exactly when no recomputation ran, equal outcomes give `reproduced = true` and `changed = false` in their respective modes, differences reverse those values, output independent of row order).
 - [ ] T-RP-03 Pure timeline builder in `replay/timeline.py` with the gap rules and a check that the terminal event set covers the types `gateway/pipeline.py` emits. Verify: RP-01 unit tests and a Hypothesis property (every input event appears exactly once, in `seq` order, for any input order).
 - [ ] T-RP-04 In-memory verifier entry point `verify_files(files, trusted_key_hex)` in `packages/verifier`, with `verify_bundle` delegating to it and the CLI unchanged. Verify: EV-03, EV-04, EV-10 verifier tests and shared vectors pass unchanged, and a new test shows identical reports from a path and from in-memory files.
 - [ ] T-RP-05 Extract the pure bundle builder from `evidence/service.py` `export_bundle`, and use it for span and task-scope bundles built from stored rows with no checkpoint created and no event appended. Verify: existing export tests (EV-03) pass with byte-identical bundles for the same rows, and an RP-06 unit test shows the verifier accepts builder output.
@@ -16,7 +16,7 @@ Nothing started. Check a box only after implementation and passing CI, with the 
 - [ ] T-RP-08 `GET /v1/replay/tasks/{task_id}/reproduce` with its permissions row. Verify: RP-02 integration (a clean task has only reproduced or not-applicable rows; an induced divergent row is `false` and counted; a guard rejection is `null`, never `false`; an induced evaluator version is labeled) and every row equals `POST /v1/calls/{call_id}/re-evaluate` (GR-08 semantics preserved).
 - [ ] T-RP-09 `GET /v1/replay/tasks/{task_id}/compare?policy_version_id=` with its permissions row, plus `GET /v1/replay/policy-versions` only if `GET /v1/policies` lacks status and IR hash per version. Verify: RP-03 integration with a stricter published version (per-call diff, `not_reached`, `not_observable`, approval flag), `policy_versions` and `policy_activation` byte-identical before and after, draft 422, unknown 404, tampered IR 409.
 - [ ] T-RP-10 No-upstream guarantees: structural scan of `replay/` and the replay handlers (no `mcp`, `agent_boundary.gateway`, network or subprocess imports, no `state.pool` or `UpstreamPool` reference) and the upstream access-log tripwire test across every replay route. Verify: RP-04 (fails on any upstream request during replay) and RP-01 with upstreams stopped.
-- [ ] T-RP-11 `ab_replays_total{mode,result}` and one structured log line per replay request. Verify: RP-02 and RP-06 integration tests assert the counter for each result class, and the stack canary never appears in replay logs (NF-05).
+- [ ] T-RP-11 Coordinate with Hamza after PR #8 merges for `ab_replays_total{mode,result}` and shared integration. Emit one structured log line per replay request. Verify: RP-02 and RP-06 integration tests assert the counter for each result class, and the stack canary never appears in replay logs (NF-05).
 
 ## Web
 
@@ -32,6 +32,6 @@ Nothing started. Check a box only after implementation and passing CI, with the 
 
 ## Live re-execution (blocked, last)
 
-- [ ] T-RP-18 Blocked on D-3 and D-4: live re-execution addendum and ADR (route location, approval kind, task and grant, roles) and the schema request to Hamza for the next migration. Verify: ADR reviewed by the user and the RP-05 test list in design section 13 agreed.
+- [ ] T-RP-18 RP-05 remains blocked. Retain `/v1/replay-executions` and `replay_live` in the live re-execution addendum and ADR. Resolve approval storage and lifecycle, task, grant and roles (D-3, D-4) before implementation. Hamza owns deferred schema and shared router work after PR #8 merges. Verify: ADR reviewed by the user and the RP-05 test list in design section 13 agreed.
 - [ ] T-RP-19 Blocked on T-RP-18 and the migration: live re-execution backend through the normal gateway pipeline with a bound, single-use approval from a separate operator. Verify: RP-05 integration (no approval refused, requester cannot approve, approval for another call refused, second use refused, events record requester and approver, a current deny prevails) and RP-04 still passing for the analytical routes.
 - [ ] T-RP-20 Blocked on T-RP-19: live re-execution UI with a request form, approval status and a confirmation that states the side effect. Verify: RP-05 Playwright and axe.

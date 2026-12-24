@@ -8,7 +8,7 @@ Requirements: [requirements.md](requirements.md). Builds on the decision storage
 
 Analytical replay (RP-01..RP-04, RP-06) is a set of read-only GET routes that load stored rows in one read-only transaction, then compute with pure functions: timeline reconstruction, re-evaluation through the gateway's evaluator, a per-call diff, and an evidence check through the standalone verifier. Nothing is persisted and no event is appended, so every result can be recomputed from the same rows, IR and evaluator version.
 
-Live re-execution (RP-05) is specified in section 7 and sequenced last. It is blocked on decisions D-3 and D-4.
+Live re-execution (RP-05) will use `/v1/replay-executions` and approval kind `replay_live`. It remains blocked on approval storage and authority (D-3 and D-4). Section 7 is a proposal, not an approved implementation.
 
 ## 2. Architecture
 
@@ -43,7 +43,7 @@ Analytical replay adds no table and no column. It reads:
 | `policy_versions` | `id`, `policy_key`, `version`, `status`, `ir`, `ir_hash` | Recorded and selected IR. `ir` is written at publish, so drafts have none |
 | `evidence_checkpoints`, `signing_keys` | all | Evidence bundle |
 
-Schema requests to Hamza, only if D-2 or D-3 choose persistence. Develop's migration head is `0005` (`apps/api/migrations/versions/0005_security_analyst.py`). Any replay migration takes the next free migration number, assigned by Hamza (develop's `parallel-development.md` lists `0006` as next at `fdb5e45`).
+At `b56dda2`, develop ends at `0006_policy_tests_update_grant.py`; `0007` is the next available number, not reserved for Replay. Only Hamza allocates and creates migrations. The following examples depend on D-2 and D-3; any schema work is deferred until after PR #8 merges.
 
 ```sql
 -- Request for D-2 (persisted replay records). Not needed for analytical replay as proposed.
@@ -61,7 +61,7 @@ CREATE TABLE replay_runs (
 );
 CREATE INDEX replay_runs_task ON replay_runs (task_id, created_at);
 
--- Request for D-3 option A (live re-execution approvals reuse the approvals table).
+-- D-3 storage option A only: reuse approvals. The replay_live kind is decided; storage is open.
 ALTER TABLE approvals ADD COLUMN kind text NOT NULL DEFAULT 'call'
     CHECK (kind IN ('call','replay_live'));
 ALTER TABLE approvals ADD COLUMN requested_by uuid REFERENCES operators(id);  -- live requester
@@ -97,7 +97,7 @@ For each decision row, ordered by call `seq`, then `pre` before `post`:
 3. Else, if the IR integrity check fails (section 4.5): `null`, `note = "policy version failed integrity check"`, and the task is flagged.
 4. Else, `again = evaluate_safe(ir, input)`: `recomputed = again.outcome`, `reproduced = (again.outcome == recorded)`, with recomputed rule IDs. If `evaluator_version` differs from `policy/compiler.py` `EVALUATOR_VERSION`, the row gets the flag `evaluator_version_differs`.
 
-The stored input is passed unchanged. Summary: counts of `reproduced`, `diverged` (`false`) and `not_applicable` (`null`). The classification function is shared with the alternative-policy diff (`compare.classify(recorded, recomputed | None)`), and a property test fixes its semantics (section 13).
+The stored input is passed unchanged. Count `reproduced = false` as divergence and `null` as not applicable. Use the same outcome comparison for both modes, but report equality as `reproduced` and inequality as `changed`. If no recomputation ran, return `null` in either mode (section 13).
 
 ### 4.4 Alternative-policy evaluation (RP-03)
 
@@ -163,7 +163,7 @@ Response sketch (`reproduce`; `timeline` and `compare` share the `task`, `mode`,
 }
 ```
 
-Compare rows have `recorded {outcome, rule_ids, policy_version_id}`, `selected {outcome, rule_ids} | null`, `changed`, `note` (`not_reached`, `not_observable`, guard, or null) and `flags`.
+Compare rows have `recorded {outcome, rule_ids, policy_version_id}`, `selected {outcome, rule_ids} | null`, `changed`, `note` (`not_reached`, `not_observable`, guard, or null) and `flags`. For example, recorded `allow` versus selected `deny` gives `changed = true`; `allow` versus `allow` gives `false`. A post-phase that was not reached gives `null`.
 
 Errors, all as `{"code": "...", "detail": "..."}`:
 
@@ -194,7 +194,7 @@ Approval decisions for RP-05 reuse `approval.decided` and `approval.consumed` if
 
 Analytical replay has no state machine: it is stateless and each request recomputes its result.
 
-Live re-execution (RP-05, blocked), proposed on the existing approval state machine with `kind = 'replay_live'`:
+Live re-execution (RP-05, blocked): approval kind `replay_live` is settled. Reusing the existing approval state machine is one proposal; the storage, transitions and binding below await review:
 
 ```mermaid
 stateDiagram-v2
@@ -269,33 +269,33 @@ Stated limits: the evidence check is the service checking its own records (`key_
 - One structured log line per request: route, task id, result, row counts, duration in ms. No decision input, argument or envelope content, so the stack's canary check applies (NF-05).
 - No new alert rule. Chain failures are already alerted by the evidence self-check job.
 
-## 12. Decisions needed from Hamza
+## 12. Decisions, deferred work and open questions
 
-| ID | Decision | Proposal |
+| ID | Topic | Decision or remaining question |
 |----|----------|----------|
-| D-1 | Contract conflict: product requirements say `POST /v1/replays` (mode `analytical` or `live`), but `/v1/replay` is GET-only (`READ_ONLY_PREFIXES`, `test_router_registry.py`) | Analytical replay as the GET routes in section 5. Amend the product requirements module 10 contracts line accordingly (Hamza's file) |
-| D-2 | Persisted `replay_runs` records (the product requirements list them under persistence) | None in P1: results are a pure function of stored rows, IR and evaluator version. If wanted: a migration with the next free migration number, assigned by Hamza (develop's `parallel-development.md` lists `0006` as next at `fdb5e45`; section 3), plus a POST route in a writable namespace outside `/v1/replay` |
-| D-3 | Where live re-execution goes: route namespace (for example a new evidence-area namespace such as `/v1/replay-executions`, or a core route such as `POST /v1/calls/{call_id}/live-replay`) and approval storage | Option A: reuse `approvals` with a `kind` column (section 3), so one approval mechanism serves both. Needs a migration and router-table change by Hamza |
-| D-4 | Authority for live re-execution: the original task has usually ended, so which task and grant authorize the new call, and which roles request and approve | A new short-lived task issued by `task_issuer` with a grant limited to the one tool, requested by `task_issuer`, approved by `approver`, never the same operator |
-| D-5 | Test file ownership: `apps/api/tests/unit/` and `apps/api/tests/security/` are not in Gulshair's paths, and only `tests/integration/test_replay.py` is | Add `apps/api/tests/unit/test_replay_*.py` and `apps/api/tests/security/test_replay_*.py` to Gulshair's patterns in `file-ownership.json`. Fallback: keep database-free tests in `test_replay.py` |
-| D-6 | Evidence binding of decision inputs: `policy.decided` and `guardrail.post_decided` carry no hash of `decisions.input` | Optional: add `input_hash` to both payloads in `gateway/pipeline.py`, so replay can prove its inputs are the recorded ones. Without it, the limit stays documented |
-| D-7 | Where `ab_replays_total` is defined, and whether the replay bounds become `Settings` fields | Counter added to `observability/metrics.py` by Hamza; bounds as module constants (no new environment variable this phase) |
+| D-1 | Analytical contract | **Decided:** GET under `/v1/replay` (section 5). Hamza owns the shared product contract correction from `POST /v1/replays`. |
+| D-2 | Persisted `replay_runs` | **Open:** the draft proposes no persistence for analytical GETs. Persisting results would require a separate writable route and schema work by Hamza after PR #8 merges (section 3). |
+| D-3 | Live re-execution (RP-05) | **Decided:** `/v1/replay-executions` and approval kind `replay_live`. **Blocked:** approval storage and lifecycle remain open. Option A reuses `approvals` (section 3). Hamza owns any migration and shared router integration after PR #8 merges. |
+| D-4 | Authority for live re-execution: the original task has usually ended, so which task and grant authorize the new call, and which roles request and approve | **Open.** Proposal: a new short-lived task issued by `task_issuer` with a grant limited to the one tool, requested by `task_issuer`, approved by `approver`, never the same operator |
+| D-5 | Test ownership | Use `apps/api/tests/integration/test_replay.py` for backend unit, property, security and integration tests until Hamza expands ownership. No new test paths are assumed. |
+| D-6 | Binding `decisions.input` to evidence | **Deferred to Hamza after PR #8 merges:** `input_hash` in `policy.decided` and `guardrail.post_decided`. Do not claim full input binding for rows without a verified hash. |
+| D-7 | Metrics and shared integration | **Deferred to Hamza after PR #8 merges:** `ab_replays_total` and shared integration. **Open:** module constants (proposed) versus `Settings` for replay bounds. |
 
 ## 13. Test plan
 
-Planned test names. None of these exist yet.
+Planned tests only. Unless another owned path is named, all backend tests below belong in `apps/api/tests/integration/test_replay.py` (D-5), including database-free properties and security checks.
 
 | Criterion | Test | File |
 |-----------|------|------|
 | RP-01 | `test_timeline_reconstructs_with_upstreams_stopped`: run a task with allowed, denied, guard-rejected, approval-held and redacted calls; stop the upstream pool; the timeline event set equals `GET /v1/events` for the task; gaps empty | `apps/api/tests/integration/test_replay.py` |
 | RP-01 | Gap detection on induced rows; running task shows `in_progress`; oversized task 422 | same |
-| RP-01 | Hypothesis: every input event appears exactly once, in `seq` order, for any input order | unit (D-5) |
+| RP-01 | Hypothesis: every input event appears exactly once, in `seq` order, for any input order | `test_replay.py` (property) |
 | RP-02 | `test_reproduce_matches_re_evaluate_endpoint`: every row equals `POST /v1/calls/{call_id}/re-evaluate` | integration |
 | RP-02 | Induced divergent decision row gives `false` and `diverged = 1`; guard rejection gives `null`, never `false`; induced evaluator version labeled | integration |
-| RP-02, RP-03 | Hypothesis on `classify`: `null` exactly when no recomputation ran, `false` only when one ran and differed; diff independent of row order (as GR-03) | unit (D-5) |
+| RP-02, RP-03 | Hypothesis: equal outcomes give `reproduced = true` or `changed = false` in the respective mode; different outcomes reverse those values. No recomputation gives `null`. The diff is independent of row order (GR-03). | `test_replay.py` (property) |
 | RP-03 | `test_compare_reports_per_call_diff_and_activates_nothing`: a stricter published version turns an allowed read into a deny; its post row is `not_reached`; a call denied under the recorded version but allowed under the selected one has a `not_observable` post row; approval flag present; `policy_versions` and `policy_activation` byte-identical before and after; draft 422, unknown 404 | integration |
 | RP-04 | `test_analytical_replay_makes_no_upstream_request`: record the upstream access-log length, call every replay route, and fail on any new record | integration |
-| RP-04 | Structural scan: `replay/` and the replay handlers import no `mcp`, `agent_boundary.gateway`, `httpx`, `socket`, `subprocess` or `asyncio.subprocess`, and never reference `state.pool` or `UpstreamPool` | security (D-5) |
+| RP-04 | Structural scan: `replay/` and the replay handlers import no `mcp`, `agent_boundary.gateway`, `httpx`, `socket`, `subprocess` or `asyncio.subprocess`, and never reference `state.pool` or `UpstreamPool` | `test_replay.py` (security) |
 | RP-05 | Blocked: request without approval refused; requester cannot approve; approval for another call or changed arguments refused (as HA-04); second use refused (as HA-03); events carry requester and approver (as HA-10); a current deny prevails (as HA-07) | integration, after D-3 and D-4 |
 | RP-06 | Induced event corruption flags the task with the first failing seq; induced `decisions` row change and induced IR change flag it with source `crosscheck`; an untampered task is `verified`; an unsigned tail is `partial` (EV-10) | integration |
 | RP-06 | `verify_files` and `verify_bundle` give identical reports on the shared vectors (EV-03, EV-04 corpus unchanged) | `packages/verifier/tests/test_verify.py` |

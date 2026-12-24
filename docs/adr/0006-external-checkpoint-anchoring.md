@@ -12,7 +12,7 @@
 - **Hash chain.** Each event hash is `SHA-256(prev_hash || JCS(envelope))`. The first `prev_hash` is a genesis hash bound to the `ledger_id` ([`chain.py`](../../apps/api/src/agent_boundary/evidence/chain.py)).
 - **Signed checkpoints.** A checkpoint body `{v, ledger_id, seq_through, head_hash, key_id, created_at}` is signed with Ed25519 ([`checkpoint.py`](../../apps/api/src/agent_boundary/evidence/checkpoint.py), `checkpoint_body` at line 63, signing at lines 76 to 86). By default, checkpoints are created every 100 events or after 5 seconds idle following activity ([`config.py`](../../apps/api/src/agent_boundary/config.py) lines 33 to 34), and always at the start of an export ([`service.py`](../../apps/api/src/agent_boundary/evidence/service.py) line 143).
 - **Bundle.** An export is a ZIP with `events.jsonl`, `checkpoints.jsonl`, `keys.json` and `manifest.json` (`export_bundle` in `service.py`).
-- **Offline verification.** `ab-verify` ([`verify.py`](../../packages/verifier/src/ab_verifier/verify.py), [`cli.py`](../../packages/verifier/src/ab_verifier/cli.py)) and the independent TypeScript verifier ([`verifyBundle.ts`](../../apps/web/src/features/evidence/verify/verifyBundle.ts)) recompute the chain, check checkpoint signatures and count `chained_unsigned` events after the last checkpoint. The report field `key_trust` is `bundle_supplied` unless the auditor passes `--trusted-key`, then `independent` (`test_zip_bundle_and_trusted_key`). A checkpoint signed by another key then fails (`test_wrong_signing_key_detected_with_trusted_key`).
+- **Offline verification.** `ab-verify` ([`verify.py`](../../packages/verifier/src/ab_verifier/verify.py), [`cli.py`](../../packages/verifier/src/ab_verifier/cli.py)) and the independent TypeScript verifier ([`verifyBundle.ts`](../../apps/web/src/features/evidence/verify/verifyBundle.ts)) recompute the chain, check checkpoint signatures and count `chained_unsigned` events after the last checkpoint. The report field `key_trust` is `bundle_supplied` unless the auditor supplies a key via `--trusted-key` or the browser key field, then `independent` (`test_zip_bundle_and_trusted_key`). The auditor must obtain that key independently of the service. A checkpoint signed by another key then fails (`test_wrong_signing_key_detected_with_trusted_key`).
 - **Database protections.** Triggers and role privileges reject UPDATE and DELETE on evidence tables (`test_evidence_tables_reject_mutation_even_for_owner`, `test_app_role_lacks_privileges`). The evidence-vault design (section 8) states that these are not an immutability guarantee.
 - **Signing outage.** If signing is overdue, readiness fails and new calls are denied (`test_overdue_signing_fails_readiness_and_denies_calls_until_it_recovers`).
 
@@ -37,7 +37,7 @@ Key custody is unchanged: there is no HSM or KMS, and anyone who can read the ke
 The checkpoint signature is Ed25519 (PureEdDSA, RFC 8032) over the 32-byte digest `SHA-256(JCS(body))`, where `body` is the checkpoint without its signature. Sources:
 
 - `checkpoint.py` lines 76 to 86: `_digest`, `sign_checkpoint`, `verify_checkpoint`.
-- `verify.py` lines 318 to 319 and `verifyBundle.ts` lines 296 to 302 compute the same digest and verify against it.
+- `verify.py` computes the digest at line 329 and verifies the signature at line 330. `verifyBundle.ts` computes the same digest at line 296 and verifies the signature at line 302.
 - `.kiro/specs/evidence-vault/design.md` line 29 states it correctly.
 
 ADR 0004 line 25 says "an Ed25519 signature over its JCS bytes". `parallel-development.md` line 85 says "over the canonical bytes of the checkpoint body". Both are imprecise. An implementer who signs or verifies the JCS bytes directly gets a mismatch on every checkpoint. The scheme is also not Ed25519ph, the RFC 8032 prehash variant, which uses different domain separation. ADR 0004 is accepted and stays unchanged; this section is the precise statement. The same 32-byte digest is the value to anchor, because both verifiers already compute it.
@@ -95,7 +95,7 @@ flowchart LR
   CH -- "pinned checkpoint" --> V
 ```
 
-Proposed verifier option: `ab-verify <bundle> [--trusted-key HEX] [--trusted-checkpoint FILE] [--json]` (not implemented; not run). `FILE` holds one checkpoint object, `{"body": {...}, "signature": "hex"}`, as written in `checkpoints.jsonl`. The browser verifier gets the same input. Rules, checked in order:
+Proposed verifier option: `ab-verify <bundle> [--trusted-key HEX] [--trusted-checkpoint FILE] [--json]` (not implemented; not run). `FILE` holds one checkpoint object, `{"body": {...}, "signature": "hex"}`, as written in `checkpoints.jsonl`. The proposed browser verifier would accept the same pin. The current CLI has no `--trusted-checkpoint` option. Rules, checked in order:
 
 | Check | Result on failure |
 |-------|-------------------|
@@ -110,10 +110,12 @@ A requested check is never skipped silently: if the comparison cannot be made, v
 Proposed report addition (additive; `key_trust` is unchanged, so key trust and history anchoring are reported separately):
 
 ```json
-"anchoring": {"status": "none | matched | failed", "source": "trusted_checkpoint", "seq_through": 400, "events_after_anchor": 37}
+{"key_trust": "bundle_supplied", "anchoring": {"status": "matched", "source": "trusted_checkpoint", "seq_through": 400, "events_after_anchor": 37}}
 ```
 
-`events_after_anchor` counts bundled events after the anchored checkpoint. Truncation or a key-holder rewrite of those events remains undetectable, and the text output says so. Events after the bundle's last signed checkpoint are unsigned, so anyone holding the bundle can rewrite or extend that tail without the key. Without `--trusted-checkpoint`, `status` is `none`, a warning says the history is not anchored, and today's behavior is otherwise unchanged.
+Proposed CLI and UI example (not implemented or run): `ab-verify bundle.zip --trusted-checkpoint pin.json --json` with no `--trusted-key` would return the fields above for a matching pin. With no independently supplied browser key, the UI would say "Checkpoint matched through event 400; 37 events after the pin. Signing key supplied by the bundle, not independently trusted." `anchoring.status=matched` describes checkpoint coverage only. Without a separately supplied key, `key_trust` remains `bundle_supplied` in both interfaces. The pin alone never grants an "Independently verified" verdict. A supplied key must still pass the existing checks.
+
+`events_after_anchor` counts bundled events after the anchored checkpoint. Truncation or a key-holder rewrite of those events remains undetectable, and the text output says so. Events after the bundle's last signed checkpoint are unsigned, so anyone holding the bundle can rewrite or extend that tail without the key. Without `--trusted-checkpoint`, `anchoring.status` would be `none`, a warning says the history is not anchored, and today's behavior is otherwise unchanged.
 
 ### Phase 2: automatic receipts (later, separate ADR after a spike)
 
@@ -124,7 +126,7 @@ Preferred direction: witness co-signing (option C). It is the only option in whi
 - Phase 1 changes nothing in the bundle, the service or the frozen files. The pin is an existing `checkpoints.jsonl` line.
 - Phase 2 receipts would live in a new optional top-level file `anchors.jsonl`, listed in `manifest.files` with its SHA-256. One line per receipt: `{"v": 1, "kind": "rfc3161 | tlog-witness | rekor", "seq_through": 400, "checkpoint_digest": "hex", "receipt": "base64", "obtained_at": "informational"}`. `checkpoint_digest` is `SHA-256(JCS(body))`, the exact signed message, so no new canonical form is needed. Receipts are never added to the checkpoint body, because that would change the signed bytes. A witness cosigns a Merkle-root note, not our digest; the phase 2 ADR defines that mapping.
 - Each obtained receipt would also be appended as a ledger event (proposed type `evidence.anchored` with `seq_through`, `checkpoint_digest`, `kind` and the receipt's SHA-256). A contiguous export whose `anchors.jsonl` was removed would then show anchored events without receipts and fail. New event types are listed in the implementing pull request (`parallel-development.md` section 10).
-- Compatibility: `manifest.format` stays 1. As read in the code, both verifiers load only the four known files and ignore other top-level files, but reject nested entries (`verify.py` line 162; `zip.ts` line 38). Receipts must therefore be a top-level file. A test must confirm this before it is relied on. Existing bundles report `status: none`. A new bundle checked by an old verifier has its receipts ignored and makes no anchoring claim, which is the safe direction.
+- Compatibility: `manifest.format` stays 1. Both ZIP readers load top-level entries and reject nested paths (`verify.py` lines 164 to 168; `zip.ts` lines 38 to 42). Today the verifiers check the four known files and make no anchoring claim. Test a top-level `anchors.jsonl` with both old verifiers before relying on compatibility. Under the proposal, an unpinned bundle without receipts reports `anchoring.status=none`.
 
 ### Failure handling
 
@@ -162,7 +164,7 @@ Negative and limits:
 Must be tested before any anchoring claim is made (phase 1):
 
 - A matching pin passes. A bundle truncated below the pin fails. A history rewritten and re-signed with the same key fails at `seq_through`. A pin from another ledger fails. A pin with a bad signature fails. A non-contiguous bundle with a pin fails as not checkable. A malformed pin exits 2.
-- The Python and TypeScript verifiers agree on new shared vectors.
+- The Python and TypeScript verifiers agree on new shared vectors. In the proposed CLI and UI, test a matching pin with no external key (`matched`, `key_trust=bundle_supplied`, no independent verdict), with a matching independently supplied key, and with a wrong key (verification fails despite the pin).
 - `test_truncation_after_last_checkpoint_is_documented_limit` keeps passing, because the limit remains when no pin is given.
 - Only after those tests pass: request that each file's owner update the evidence limits in `implemented-controls.md`, the attack matrix in `design.md` section 7 and the `limits` text of the status route. Edits to Hamza's files, such as the status route's `limits` text in `routes.py`, are requests to Hamza, not changes this ADR schedules.
 
