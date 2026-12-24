@@ -32,12 +32,16 @@ test("call detail shows a failed re-evaluation and retries against the real API"
   });
   await page.goto(`/app/calls/${id}`);
   await page.getByRole("button", { name: "Re-evaluate stored decision input" }).click();
-  const alert = page.getByRole("alert");
+  // Scoped to the page content: Next.js renders its own empty route announcer (role=alert) outside #main.
+  const content = page.locator("#main");
+  const alert = content.getByRole("alert");
   await expect(alert).toBeVisible();
   await expect(page.getByTestId("reeval")).toHaveCount(0);
-  await alert.getByRole("button").click();
+  await expect(alert).toHaveCount(1);
+  await alert.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByTestId("reeval")).toContainText(/reproduced|rejected by an argument guard/);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(content.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
   expect(failed).toBe(2);
 });
 
