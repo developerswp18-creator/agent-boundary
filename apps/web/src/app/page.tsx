@@ -33,7 +33,7 @@ const FEATURES = [
   { tag: "APPROVALS", name: "Single-Use Human-in-the-Loop Approvals", body: "Pauses high-risk mutations in an operator approval queue and enforces one-time execution upon sign-off." },
   { tag: "LEDGER", name: "Tamper-Evident Cryptographic Ledger", body: "Chains every decision with RFC 8785 canonical SHA-256 hashes and Ed25519 signed checkpoints in an append-only store." },
   { tag: "VERIFIER", name: "Offline Independent Bundle Verifier", body: "Export signed .zip audit bundles and verify mathematical integrity anywhere via CLI (ab-verify) or in-browser WebCrypto." },
-  { tag: "ANALYST", name: "Network-Isolated AI Security Analyst", body: "Investigates evidence trails through read-only gateway tools with validated citations and zero direct database access." },
+  { tag: "ANALYST", name: "Restricted AI Security Analyst", body: "Investigates evidence trails through read-only gateway tools with validated citations and zero direct database access." },
   { tag: "TELEMETRY", name: "Real-Time Operations & Telemetry", body: "Live command center tracking task lifecycles, call latency probes, policy decisions, and agent topology." },
 ] as const;
 
