@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStateModel, gatewayCells, latencyCells, toneFor, UNAVAILABLE, usToMs } from "@/lib/operationMetrics";
+import { buildStateModel, chartLayout, gatewayCells, latencyCells, orNa, toneFor, UNAVAILABLE, usToMs } from "@/lib/operationMetrics";
 
 describe("buildStateModel", () => {
   it("orders known states first, then unknown alphabetically", () => {
@@ -45,5 +45,52 @@ describe("latency and gateway cells", () => {
     expect(gatewayCells({ scope: "this process", samples: 1, p50_us: 40, p95_us: null })).toEqual([
       { label: "p50", text: "0.0 ms" }, { label: "p95", text: UNAVAILABLE },
     ]);
+  });
+});
+
+describe("orNa", () => {
+  it("shows n/a for missing identifiers and keeps real values", () => {
+    expect(orNa(null)).toBe("n/a");
+    expect(orNa(undefined)).toBe("n/a");
+    expect(orNa("")).toBe("n/a");
+    expect(orNa("abc")).toBe("abc");
+    expect(orNa("0123456789abcdef0123", 16)).toBe("0123456789abcdef");
+  });
+});
+
+describe("chartLayout", () => {
+  const CHAR_PX = 8; // conservative width of a 13px mono or sans glyph
+  const label = "timed_out".length * CHAR_PX;
+  const value = "99999 (100.0%)".length * CHAR_PX;
+  for (const w of [320, 360, 390]) {
+    it(`stacks at ${w}px without overlap or overflow`, () => {
+      const l = chartLayout(w, 3);
+      expect(l.narrow).toBe(true);
+      expect(l.width).toBe(w);
+      for (const b of l.bars) {
+        expect(b.barX).toBe(0);
+        expect(b.barX + b.barW).toBeLessThanOrEqual(w);
+        expect(b.valueAnchor).toBe("end");
+        expect(b.valueX).toBeLessThanOrEqual(w);
+        expect(b.labelX + label).toBeLessThan(b.valueX - value);
+        expect(b.barY).toBeGreaterThan(b.labelY);
+      }
+    });
+  }
+  it("uses label, bar and value columns at desktop width", () => {
+    const l = chartLayout(1000, 2);
+    expect(l.narrow).toBe(false);
+    for (const b of l.bars) {
+      expect(b.barX).toBeGreaterThanOrEqual(label);
+      expect(b.valueX).toBeGreaterThanOrEqual(b.barX + b.barW);
+      expect(b.valueX + value).toBeLessThanOrEqual(l.width);
+    }
+  });
+  it("rows never overlap vertically", () => {
+    for (const w of [320, 1000]) {
+      const l = chartLayout(w, 4);
+      for (let i = 1; i < l.bars.length; i++) expect(l.bars[i]!.labelY).toBeGreaterThan(l.bars[i - 1]!.barY + l.bars[i - 1]!.barH);
+      expect(l.height).toBeGreaterThan(l.bars[3]!.barY + l.bars[3]!.barH);
+    }
   });
 });

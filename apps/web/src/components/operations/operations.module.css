@@ -1,4 +1,6 @@
-.chart { width: 100%; height: auto; display: block; }
+.figure { margin: 0; min-width: 0; }
+.chartBox { width: 100%; min-width: 0; overflow: hidden; }
+.chart { display: block; max-width: 100%; height: auto; }
 .bar { outline: none; cursor: default; }
 .bar:focus-visible .track { stroke: var(--focus); stroke-width: 2; }
 .bar:hover .track { stroke: var(--muted); }
@@ -14,3 +16,4 @@
 .table th, .table td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); }
 .table td.num { font-family: var(--mono); text-align: right; }
 .table th.num { text-align: right; }
+.table th, .table td { overflow-wrap: anywhere; }

@@ -70,3 +70,44 @@ export function gatewayCells(g: GatewayInput): MetricCell[] {
     { label: "p95", text: usToMs(g.p95_us) },
   ];
 }
+
+/** Missing identifiers are shown as "n/a", never as blank or "null". */
+export function orNa(v: string | null | undefined, max?: number): string {
+  if (v === null || v === undefined || v === "") return "n/a";
+  return max === undefined ? v : v.slice(0, max);
+}
+
+/** Below this container width the chart stacks label and value above a full-width bar. */
+export const NARROW_CHART_PX = 480;
+
+export type BarLayout = {
+  labelX: number; labelY: number;
+  valueX: number; valueY: number; valueAnchor: "start" | "end";
+  barX: number; barY: number; barW: number; barH: number;
+};
+export type ChartLayout = { width: number; height: number; narrow: boolean; bars: BarLayout[] };
+
+/**
+ * Geometry in CSS pixels for a viewBox equal to the measured container width, so 13px text
+ * stays 13px at any width. Wide: label | bar | value columns. Narrow: label left and value
+ * right on one line, bar underneath.
+ */
+export function chartLayout(width: number, rowCount: number): ChartLayout {
+  const w = Math.max(240, Math.floor(width));
+  const narrow = w < NARROW_CHART_PX;
+  const bars: BarLayout[] = [];
+  if (narrow) {
+    const ROW = 44;
+    for (let i = 0; i < rowCount; i++) {
+      const y = i * ROW + 4;
+      bars.push({ labelX: 0, labelY: y + 14, valueX: w, valueY: y + 14, valueAnchor: "end", barX: 0, barY: y + 20, barW: w, barH: 16 });
+    }
+    return { width: w, height: rowCount * ROW + 8, narrow, bars };
+  }
+  const ROW = 32, LABEL_W = 110, VALUE_W = 120;
+  for (let i = 0; i < rowCount; i++) {
+    const y = i * ROW + 4;
+    bars.push({ labelX: 0, labelY: y + 18, valueX: w - VALUE_W + 8, valueY: y + 18, valueAnchor: "start", barX: LABEL_W, barY: y, barW: w - LABEL_W - VALUE_W, barH: ROW - 8 });
+  }
+  return { width: w, height: rowCount * ROW + 8, narrow, bars };
+}
