@@ -238,3 +238,43 @@ def test_evidence_role_is_provisioned_read_only(project):
     # A restart keeps the same password (the file is created once).
     project.compose("up", "--wait", "migrate", check=False)
     assert project.read("/data/evidence-db.secret").strip() == pw
+
+
+def test_policy_test_cases_save_through_the_api_as_the_app_role(project):
+    """Migration 0006: POST /v1/policies/{id}/tests works in the real stack (API runs as
+    ab_app). A second save with the same name updates the one row; a role without
+    policy_author is refused."""
+    creds = _creds(project.read("/data/credentials.tsv"))
+    if "dev-author" not in creds:  # rotated by an earlier test in this module
+        creds = _creds(project.read("/data/credentials-new.tsv"))
+    base = f"http://127.0.0.1:{project.port}"
+
+    def client(user: str) -> tuple[httpx.Client, dict[str, str]]:
+        c = httpx.Client(base_url=base, timeout=15)
+        r = c.post("/v1/auth/login", json={"username": user, "password": creds[user]})
+        assert r.status_code == 200, r.text
+        return c, {"X-CSRF-Token": r.json()["csrf_token"]}
+
+    author, h = client("dev-author")
+    doc = json.loads((ROOT / "infra" / "dev" / "policy.json").read_text())
+    r = author.post("/v1/policies", headers=h, json={"key": f"grant-{uuid.uuid4().hex[:6]}",
+                                                     "document": doc})
+    assert r.status_code < 300, r.text
+    pid = str(uuid.UUID(r.json()["id"]))
+    case = {"name": "read-case", "expected_outcome": "deny",
+            "input": {"tool": "filesystem__read_file", "arguments": {"path": "/public/a.txt"}}}
+    first = author.post(f"/v1/policies/{pid}/tests", headers=h, json=case)
+    assert first.status_code == 201, first.text  # failed with 500 before migration 0006
+    again = author.post(f"/v1/policies/{pid}/tests", headers=h,
+                        json={**case, "expected_outcome": "allow"})
+    assert again.status_code == 201, again.text
+    run = author.post(f"/v1/policies/{pid}/run-tests", headers=h)
+    assert run.status_code == 200, run.text
+    results = run.json()["results"]
+    assert [x["name"] for x in results] == ["read-case"] and results[0]["expected"] == "allow"
+    rows = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
+                           f"select count(*) from policy_tests where policy_version_id = '{pid}'",  # noqa: S608 - pid is a parsed UUID
+                           ).stdout.strip()
+    assert rows == "1"
+    auditor, ha = client("dev-auditor")
+    assert auditor.post(f"/v1/policies/{pid}/tests", headers=ha, json=case).status_code == 403
