@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Inflate, deflateSync, zipSync } from "fflate";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CanonicalizationError, canonicalInteger, canonicalText } from "@/features/evidence/verify/canonical";
-import { NOT_CHECKED, OUTCOMES, exitCodeLabel } from "@/features/evidence/verify/outcomes";
+import { NOT_CHECKED, OUTCOMES, exitCodeLabel, keyErrorMessage, notCheckedDetail, unsignedTailNote } from "@/features/evidence/verify/outcomes";
 import { JsonParseError, isBlankLine, parseJson, splitJsonLines } from "@/features/evidence/verify/strictJson";
 import { JsonFloat, type CompatReport, type CryptoProvider, type JsonValue, type VerificationResult } from "@/features/evidence/verify/types";
 import { classifyReport, verifyBundleFiles, verifyZipBundle, webCryptoProvider } from "@/features/evidence/verify/verifyBundle";
@@ -466,6 +466,35 @@ describe("outcome labels", () => {
 
   it("does not describe exit code 0 as independent verification", () => {
     expect([0, 1, 2, null].map((c) => exitCodeLabel(c as 0 | 1 | 2 | null))).toEqual(["0 (no check failed)", "1 (verification failed)", "2 (malformed input)", "none (not checked)"]);
+  });
+
+  it("notes the unsigned tail under any passing result, with exact counts", () => {
+    const base: CompatReport = { ok: true, events: 5, checkpoints: 1, first_failure: null, chained_unsigned: 2, contiguous: true, key_trust: "independent", warnings: [] };
+    const bundleKey: CompatReport = { ...base, key_trust: "bundle_supplied" };
+    expect(unsignedTailNote({ ...base, chained_unsigned: 0 })).toBeNull();
+    expect(unsignedTailNote({ ...base, ok: false, first_failure: { seq: 2n, reason: "event hash mismatch" } })).toBeNull();
+    const two = "The last 2 of 5 events are hash-chained but not covered by any signed checkpoint. Anyone holding this bundle could have changed or added them without the signing key.";
+    expect([classifyReport(base), unsignedTailNote(base)]).toEqual(["independently_verified", two]);
+    expect([classifyReport(bundleKey), unsignedTailNote(bundleKey)]).toEqual(["integrity_verified", two]);
+    expect(unsignedTailNote({ ...base, chained_unsigned: 1 })).toBe(
+      "The last 1 of 5 events is hash-chained but not covered by any signed checkpoint. Anyone holding this bundle could have changed or added it without the signing key.",
+    );
+  });
+
+  it("says a supplied key is independent only if it came from outside this service", () => {
+    const text = OUTCOMES.independently_verified.detail;
+    expect(text).toContain("matches the key you supplied");
+    expect(text).toContain("independent only if you got that key from outside this service");
+    expect(text).toContain('copied it from this service (the Evidence page or GET /v1/evidence/status) or from the bundle, this result shows no more than "Integrity passed"');
+    expect(OUTCOMES.failed.detail).not.toContain("you supplied");
+  });
+
+  it("never tells the user to press Verify while it cannot run, and explains a bad key", () => {
+    const reasons = ["ready", "pending", "invalid_key", "unavailable"] as const;
+    const details = reasons.map(notCheckedDetail);
+    expect(new Set(details).size).toBe(reasons.length);
+    expect(details.filter((d) => d.includes("Select Verify"))).toEqual([notCheckedDetail("ready")]);
+    expect(keyErrorMessage("0xabc")).toBe("Enter exactly 64 hex characters (0-9, a-f) without 0x or spaces. You entered 5.");
   });
 });
 

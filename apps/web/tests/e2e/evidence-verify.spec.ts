@@ -129,7 +129,8 @@ test("a tampered copy fails at the changed event", async ({ page }) => {
 
 test("a file that is not a bundle is malformed, and an invalid key is refused before checking", async ({ page }) => {
   await choose(page, Buffer.from("synthetic test data, not a zip\n"), "abc");
-  await expect(page.getByText("A public key is exactly 64 hex characters.")).toBeVisible();
+  await page.getByLabel("Trusted public key (hex, optional)").blur(); // the key error is shown after blur
+  await expect(page.getByTestId("verify-key-error")).toContainText("Enter exactly 64 hex characters");
   await expect(page.getByRole("button", { name: "Verify in this browser" })).toBeDisabled();
   await page.getByLabel("Trusted public key (hex, optional)").fill("");
   const result = await verify(page);

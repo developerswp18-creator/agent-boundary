@@ -9,7 +9,7 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import { Badge } from "@/components/ui";
 import { detectWebCrypto, type WebCryptoSupport } from "@/lib/webcrypto";
-import { NOT_CHECKED, OUTCOMES, exitCodeLabel } from "./verify/outcomes";
+import { NOT_CHECKED, OUTCOMES, exitCodeLabel, keyErrorMessage, notCheckedDetail, unsignedTailNote, type NotCheckedReason } from "./verify/outcomes";
 import { DEFAULT_LIMITS, type CompatReport, type VerificationResult } from "./verify/types";
 import { isPublicKeyHex, verifyZipBundle } from "./verify/verifyBundle";
 
@@ -26,14 +26,21 @@ function unavailableReason(s: WebCryptoSupport): string | null {
   return null;
 }
 
-const MAX_MIB = DEFAULT_LIMITS.maxArchiveBytes / (1024 * 1024);
+const MIB = 1024 * 1024;
+const MAX_MIB = DEFAULT_LIMITS.maxArchiveBytes / MIB;
+const mib = (bytes: number) => `${Number((bytes / MIB).toFixed(2))} MiB`;
+const LIMITS_NOTE =
+  `In this browser: files up to ${mib(DEFAULT_LIMITS.maxArchiveBytes)}, at most ${DEFAULT_LIMITS.maxEntries} entries and ` +
+  `${mib(DEFAULT_LIMITS.maxUncompressedBytes)} uncompressed. For a larger bundle, use ab-verify (below).`;
 
 export function VerifyDropzone() {
   const fileId = useId();
   const keyId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [key, setKey] = useState("");
+  const [keyTouched, setKeyTouched] = useState(false);
   const [support, setSupport] = useState<WebCryptoSupport | null>(null);
+  const [detectError, setDetectError] = useState<string | null>(null);
   const [run, setRun] = useState<Run>({ state: "idle" });
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -41,12 +48,16 @@ export function VerifyDropzone() {
   const generation = useRef(0);
 
   useEffect(() => {
-    void detectWebCrypto().then(setSupport);
+    void detectWebCrypto().then(setSupport, (e: unknown) => setDetectError(e instanceof Error ? e.message : String(e)));
   }, []);
 
   const trimmed = key.trim();
   const keyInvalid = trimmed !== "" && !isPublicKeyHex(trimmed);
-  const blocked = support ? unavailableReason(support) : null;
+  const showKeyError = keyInvalid && keyTouched;
+  const pending = support === null && detectError === null;
+  const blocked = detectError !== null ? `The browser capability check failed: ${detectError}` : support ? unavailableReason(support) : null;
+  const notChecked: NotCheckedReason = blocked ? "unavailable" : pending ? "pending" : keyInvalid ? "invalid_key" : "ready";
+  const errorId = `${keyId}-error`;
 
   function invalidate() {
     generation.current += 1;
@@ -64,6 +75,7 @@ export function VerifyDropzone() {
   }
 
   async function verify() {
+    setKeyTouched(true);
     if (!file || keyInvalid) return;
     const id = ++generation.current;
     const keySupplied = trimmed !== "";
@@ -93,7 +105,7 @@ export function VerifyDropzone() {
     <section aria-labelledby="ev-verify-h" className="ev-verify">
       <h2 id="ev-verify-h">Verify a bundle in this browser</h2>
       <p className="muted">The file is read and checked here, in this browser. It is not uploaded, stored or sent anywhere.</p>
-      {support === null && <p className="muted" role="status">Checking what this browser supports…</p>}
+      {pending && <p className="muted" role="status">Checking what this browser supports…</p>}
       {blocked && (
         <div className="card" role="alert" data-testid="verify-unavailable">
           <strong>{OUTCOMES.unsupported.title}.</strong> {blocked} Use the offline verifier described below.
@@ -114,6 +126,7 @@ export function VerifyDropzone() {
         <label htmlFor={fileId}>Evidence bundle (.zip)</label>
         <input id={fileId} ref={input} type="file" accept=".zip,application/zip" onChange={(e) => choose(e.target.files)} />
         <p className="muted">Choose the file, or drop it here.</p>
+        <p className="muted" data-testid="verify-limits">{LIMITS_NOTE}</p>
         {file && <p className="mono" data-testid="verify-file">{file.name}, {file.size} bytes</p>}
       </div>
       <label htmlFor={keyId}>Trusted public key (hex, optional)</label>
@@ -122,25 +135,30 @@ export function VerifyDropzone() {
         className="mono ev-key"
         value={key}
         onChange={(e) => changeKey(e.target.value)}
-        aria-describedby={`${keyId}-help`}
-        aria-invalid={keyInvalid}
+        onBlur={() => setKeyTouched(true)}
+        aria-describedby={showKeyError ? `${keyId}-help ${errorId}` : `${keyId}-help`}
+        aria-invalid={showKeyError}
         spellCheck={false}
         autoComplete="off"
       />
       <p id={`${keyId}-help`} className="muted">
         64 hex characters, obtained separately from this service, for example a copy you stored earlier. Without it, the result can only say that the bundle is consistent with the key it carries.
       </p>
-      {keyInvalid && <p className="err" role="alert">A public key is exactly 64 hex characters.</p>}
+      {showKeyError && (
+        <p id={errorId} className="err" role="alert" data-testid="verify-key-error">
+          {keyErrorMessage(trimmed)}
+        </p>
+      )}
       <div className="row">
-        <button className="primary" onClick={() => void verify()} disabled={!file || keyInvalid || run.state === "running" || support === null || Boolean(blocked)}>
+        <button className="primary" onClick={() => void verify()} disabled={!file || keyInvalid || run.state === "running" || pending || Boolean(blocked)}>
           {run.state === "running" ? "Verifying…" : "Verify in this browser"}
         </button>
       </div>
       <div aria-live="polite">
         {run.state === "idle" && !file && <p className="muted" data-testid="verify-empty">No bundle chosen yet.</p>}
         {run.state === "idle" && file && (
-          <p data-testid="verify-not-checked">
-            <Badge tone={NOT_CHECKED.tone}>{NOT_CHECKED.title}</Badge> {NOT_CHECKED.detail}
+          <p data-testid="verify-not-checked" data-reason={notChecked}>
+            <Badge tone={NOT_CHECKED.tone}>{NOT_CHECKED.title}</Badge> {notCheckedDetail(notChecked)}
           </p>
         )}
         {run.state === "running" && <p role="status">Verifying {file?.name}…</p>}
@@ -159,18 +177,20 @@ export function VerifyDropzone() {
 function ResultView({ result, file, keySupplied }: { result: VerificationResult; file: string; keySupplied: boolean }) {
   const o = OUTCOMES[result.status];
   const r = result.report;
+  const tail = r ? unsignedTailNote(r) : null;
   return (
     <div className="card ev-result" data-testid="verify-result" data-status={result.status}>
       <h3>
         <Badge tone={o.tone}>{o.title}</Badge>
       </h3>
+      {tail && <p className="ev-tail" data-testid="verify-unsigned-tail">{tail}</p>}
       <p>{o.detail}</p>
       {result.message && <p className="mono" data-testid="verify-message">{result.message}</p>}
       <div className="table-wrap">
         <table aria-label="Verification report">
           <tbody>
             <tr><th>File</th><td className="mono">{file}</td></tr>
-            <tr><th>Equivalent ab-verify exit code</th><td className="mono">{exitCodeLabel(result.exitCode)}</td></tr>
+            <tr><th>Expected ab-verify exit code (can differ on unusual input; run ab-verify to confirm)</th><td className="mono">{exitCodeLabel(result.exitCode)}</td></tr>
             {r && <ReportRows report={r} keySupplied={keySupplied} />}
           </tbody>
         </table>
@@ -194,7 +214,7 @@ function ReportRows({ report: r, keySupplied }: { report: CompatReport; keySuppl
       <tr><th>Checkpoints</th><td className="mono">{r.checkpoints}</td></tr>
       <tr><th>Events after the last checkpoint (chained, unsigned)</th><td className="mono">{r.chained_unsigned}</td></tr>
       <tr><th>Contiguous export</th><td>{r.contiguous ? "yes" : "no: chain continuity is not checked"}</td></tr>
-      <tr><th>Public key</th><td>{r.key_trust === "independent" && keySupplied ? "the key you supplied" : "the bundle's own key, not independently trusted"}</td></tr>
+      <tr><th>Public key</th><td>{r.key_trust === "independent" && keySupplied ? "the key you supplied" : "the bundle's own key (no key entered), not independently trusted"}</td></tr>
     </>
   );
 }

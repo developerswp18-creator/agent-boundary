@@ -10,8 +10,10 @@ export default function VerifyEvidence() {
       <div className="card" role="note">
         <strong>What this proves and what it does not.</strong>
         <p className="ev-note">
-          Tamper-evident, not immutable. A bundle that verifies has not been changed since its checkpoints were signed by that key.
-          Truncation after the last checkpoint, rewriting by someone who holds the signing key, and events left out of an export are not detectable (ADR 0004).
+          Tamper-evident, not immutable. If you check against a public key you obtained outside this service, a bundle that verifies has not been changed,
+          up to its last signed checkpoint, since that key signed its checkpoints. The check covers events up to the last signed checkpoint only: events after it
+          are hash-chained but unsigned, so changes or truncation there, rewriting by someone who holds the signing key, and events left out of an export are not
+          detectable (ADR 0004).
           This check runs in your browser, but this deployment serves its code; for a check that does not depend on this service, use the offline verifier.
         </p>
       </div>

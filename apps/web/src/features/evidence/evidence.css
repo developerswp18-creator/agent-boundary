@@ -7,3 +7,4 @@
 .ev-key { width: 100%; max-width: 44rem; }
 .ev-result { margin-top: 1rem; }
 .ev-result h3 { margin: 0 0 0.5rem; }
+.ev-tail { color: var(--hold); border-left: 3px solid var(--hold); padding-left: 0.6rem; }

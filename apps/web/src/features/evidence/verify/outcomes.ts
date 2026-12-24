@@ -3,9 +3,10 @@
  * never states more than the verifier found. "Independently verified" belongs to the
  * independently_verified status only, which `classifyReport` returns only when a caller-supplied
  * key matched every checkpoint key of a contiguous export and at least one signed checkpoint matched
- * a bundled event.
+ * a bundled event. The page cannot know where a typed key came from, so the copy says when the
+ * result is independent.
  */
-import type { VerificationStatus } from "./types";
+import type { CompatReport, VerificationStatus } from "./types";
 
 export type OutcomeTone = "ok" | "deny" | "hold" | "info";
 
@@ -15,12 +16,13 @@ export const OUTCOMES: Readonly<Record<VerificationStatus, Outcome>> = {
   independently_verified: {
     title: "Independently verified",
     tone: "ok",
-    detail: "Every check passed, and every checkpoint is signed by the key you supplied.",
+    detail:
+      "Every check passed, and every checkpoint signature matches the key you supplied. This is independent only if you got that key from outside this service. If you copied it from this service (the Evidence page or GET /v1/evidence/status) or from the bundle, this result shows no more than \"Integrity passed\".",
   },
   integrity_verified: {
     title: "Integrity passed but independently untrusted",
     tone: "hold",
-    detail: "The bundle is consistent, but it was checked only with the public key it carries itself. Enter a key you obtained separately to verify it independently.",
+    detail: "The bundle is consistent, but it was checked only with the public key it carries itself. Enter a key you obtained outside this service to verify it independently.",
   },
   incomplete: {
     title: "Incomplete verification",
@@ -30,7 +32,7 @@ export const OUTCOMES: Readonly<Record<VerificationStatus, Outcome>> = {
   failed: {
     title: "Verification failed",
     tone: "deny",
-    detail: "The bundle does not match its own hashes, its signatures or the key you supplied.",
+    detail: "A check failed: the bundle does not match its own hashes or signatures, or its checkpoints were signed by a different key than the one entered. The first failure below says which.",
   },
   malformed: { title: "Malformed evidence", tone: "deny", detail: "The file is not a readable evidence bundle." },
   unsupported: {
@@ -46,6 +48,36 @@ export const NOT_CHECKED: Outcome = {
   tone: "info",
   detail: "Select Verify in this browser to check this file.",
 };
+
+/** Why a chosen file cannot be checked yet; only "ready" tells the user to press Verify. */
+export type NotCheckedReason = "ready" | "pending" | "invalid_key" | "unavailable";
+
+const NOT_CHECKED_DETAILS: Readonly<Record<NotCheckedReason, string>> = {
+  ready: NOT_CHECKED.detail,
+  pending: "Waiting for the browser capability check to finish.",
+  invalid_key: "Correct the public key, or clear it, before this file can be checked.",
+  unavailable: "This browser cannot check this file. Use the offline verifier below.",
+};
+
+export function notCheckedDetail(reason: NotCheckedReason): string {
+  return NOT_CHECKED_DETAILS[reason];
+}
+
+/**
+ * The events after the last signed checkpoint are hash-chained but signed by nothing, so a passing
+ * result says nothing about them. Null when the report failed or every event is covered.
+ */
+export function unsignedTailNote(report: CompatReport): string | null {
+  const n = report.chained_unsigned;
+  if (!report.ok || n === 0) return null;
+  const subject = `The last ${n} of ${report.events} events ${n === 1 ? "is" : "are"}`;
+  return `${subject} hash-chained but not covered by any signed checkpoint. Anyone holding this bundle could have changed or added ${n === 1 ? "it" : "them"} without the signing key.`;
+}
+
+/** Shown when a typed key is not a public key; says what is wrong and how long the input is. */
+export function keyErrorMessage(typed: string): string {
+  return `Enter exactly 64 hex characters (0-9, a-f) without 0x or spaces. You entered ${typed.length}.`;
+}
 
 const EXIT_CODES = { 0: "0 (no check failed)", 1: "1 (verification failed)", 2: "2 (malformed input)" } as const;
 

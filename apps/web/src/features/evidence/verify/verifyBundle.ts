@@ -87,7 +87,7 @@ function result(report: CompatReport): VerificationResult {
   const status = classifyReport(report);
   const f = report.first_failure;
   const message = {
-    independently_verified: "Verified with the independently supplied key.",
+    independently_verified: "The checkpoint signatures match the key you supplied; independent only if that key came from outside this service.",
     integrity_verified: "Consistent, but checked only with the key the bundle itself supplies.",
     incomplete: "Every check that ran passed, but no signed checkpoint covers the bundled events.",
     failed: f === null ? "" : f.seq === null ? `Verification failed: ${f.reason}.` : `Verification failed at seq ${f.seq}: ${f.reason}.`,
