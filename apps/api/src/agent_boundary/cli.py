@@ -62,6 +62,12 @@ async def _init_db() -> None:
             quoted = (await conn.execute(text("SELECT quote_literal(:p)"), {"p": password})
                       ).scalar_one()
             await conn.exec_driver_sql(f"ALTER ROLE ab_app LOGIN PASSWORD {quoted}")
+            # The read-only evidence role used by the evidence upstream (migration 0005).
+            evidence = runtime_config.evidence_password()
+            if evidence:
+                quoted = (await conn.execute(text("SELECT quote_literal(:p)"), {"p": evidence})
+                          ).scalar_one()
+                await conn.exec_driver_sql(f"ALTER ROLE ab_evidence LOGIN PASSWORD {quoted}")
     finally:
         await engine.dispose()
 
@@ -159,12 +165,20 @@ def _main(argv: list[str] | None = None) -> int:
     rd = sub.add_parser("rotate-dev-credentials",
                         help="new random passwords for all dev-* operators (dev only)")
     rd.add_argument("--out", type=Path, required=True, help="new file for credentials (0600)")
+    gs = sub.add_parser("gen-secret", help="create the shared session secret file (0600)")
+    gs.add_argument("path", type=Path)
     sub.add_parser("check-config", help="validate environment configuration")
-    sub.add_parser("init-db", help="enable login for the ab_app role (owner connection)")
+    sub.add_parser("init-db", help="enable login for the ab_app role, and for ab_evidence when"
+                  " AB_EVIDENCE_DB_PASSWORD(_FILE) is set (owner connection)")
     sub.add_parser("migrate", help="apply database migrations (owner connection)")
     args = ap.parse_args(argv)
     if args.cmd == "gen-key":
         generate_key_file(args.path)
+        print(f"wrote {args.path}")
+    elif args.cmd == "gen-secret":
+        from agent_boundary.services.security import write_secret_file
+
+        write_secret_file(args.path)
         print(f"wrote {args.path}")
     elif args.cmd == "create-operator":
         pw = os.environ.get("AB_ADMIN_PASSWORD") or getpass.getpass("password: ")

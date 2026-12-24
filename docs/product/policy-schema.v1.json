@@ -1,0 +1,828 @@
+{
+  "$id": "urn:agent-boundary:policy-document:v1",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "postCondition": {
+      "maxProperties": 1,
+      "minProperties": 1,
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_eq": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              },
+              "required": [
+                "arg",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_eq"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_in": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "values": {
+                  "items": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "boolean"
+                    ]
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "arg",
+                "values"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_le": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arg",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_le"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "columns_subset": {
+              "additionalProperties": false,
+              "properties": {
+                "allowed": {
+                  "items": {
+                    "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "allowed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "columns_subset"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label_in": {
+              "additionalProperties": false,
+              "properties": {
+                "labels": {
+                  "items": {
+                    "pattern": "^[a-z0-9_.-]{1,32}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "labels"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "label_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "path_under": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "prefixes": {
+                  "items": {
+                    "minLength": 1,
+                    "pattern": "^/",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "arg",
+                "prefixes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "path_under"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "result_bytes_le": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "result_bytes_le"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "result_label_in": {
+              "additionalProperties": false,
+              "properties": {
+                "labels": {
+                  "items": {
+                    "pattern": "^[a-z0-9_.-]{1,32}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "labels"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "result_label_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "table_in": {
+              "additionalProperties": false,
+              "properties": {
+                "tables": {
+                  "items": {
+                    "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "tables"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "table_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "task_calls_le": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "task_calls_le"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/definitions/postCondition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/definitions/postCondition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/postCondition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        }
+      ],
+      "propertyNames": {
+        "enum": [
+          "arg_eq",
+          "arg_in",
+          "arg_le",
+          "columns_subset",
+          "label_in",
+          "path_under",
+          "result_bytes_le",
+          "result_label_in",
+          "table_in",
+          "task_calls_le",
+          "all",
+          "any",
+          "not"
+        ]
+      },
+      "type": "object"
+    },
+    "preCondition": {
+      "maxProperties": 1,
+      "minProperties": 1,
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_eq": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                }
+              },
+              "required": [
+                "arg",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_eq"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_in": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "values": {
+                  "items": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "boolean"
+                    ]
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "arg",
+                "values"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_le": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "arg",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "arg_le"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "columns_subset": {
+              "additionalProperties": false,
+              "properties": {
+                "allowed": {
+                  "items": {
+                    "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "allowed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "columns_subset"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label_in": {
+              "additionalProperties": false,
+              "properties": {
+                "labels": {
+                  "items": {
+                    "pattern": "^[a-z0-9_.-]{1,32}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "labels"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "label_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "path_under": {
+              "additionalProperties": false,
+              "properties": {
+                "arg": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "prefixes": {
+                  "items": {
+                    "minLength": 1,
+                    "pattern": "^/",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "arg",
+                "prefixes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "path_under"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "table_in": {
+              "additionalProperties": false,
+              "properties": {
+                "tables": {
+                  "items": {
+                    "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "tables"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "table_in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "task_calls_le": {
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "task_calls_le"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/definitions/preCondition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/definitions/preCondition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/preCondition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        }
+      ],
+      "propertyNames": {
+        "enum": [
+          "arg_eq",
+          "arg_in",
+          "arg_le",
+          "columns_subset",
+          "label_in",
+          "path_under",
+          "table_in",
+          "task_calls_le",
+          "all",
+          "any",
+          "not"
+        ]
+      },
+      "type": "object"
+    },
+    "rule": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "when": {
+            "$ref": "#/definitions/preCondition"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "post"
+          }
+        },
+        "required": [
+          "phase"
+        ]
+      },
+      "properties": {
+        "description": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "effect": {
+          "enum": [
+            "allow",
+            "deny",
+            "require_approval"
+          ]
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,32}$",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "pre",
+            "post"
+          ]
+        },
+        "tools": {
+          "items": {
+            "anyOf": [
+              {
+                "const": "*"
+              },
+              {
+                "pattern": "^[a-z0-9_]{1,64}$",
+                "type": "string"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "when": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "tools"
+      ],
+      "then": {
+        "properties": {
+          "effect": {
+            "const": "deny"
+          },
+          "when": {
+            "$ref": "#/definitions/postCondition"
+          }
+        }
+      },
+      "type": "object"
+    }
+  },
+  "description": "Structural schema derived from the server validator. The server's validation result is authoritative.",
+  "properties": {
+    "catalog": {
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "labels": {
+                "items": {
+                  "pattern": "^[a-z0-9_.-]{1,32}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "prefix": {
+                "minLength": 1,
+                "pattern": "^/",
+                "type": "string"
+              }
+            },
+            "required": [
+              "prefix",
+              "labels"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "redact_labels": {
+          "items": {
+            "pattern": "^[a-z0-9_.-]{1,32}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tables": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "columns": {
+                "additionalProperties": {
+                  "items": {
+                    "pattern": "^[a-z0-9_.-]{1,32}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "columns"
+            ],
+            "type": "object"
+          },
+          "propertyNames": {
+            "pattern": "^[a-z_][a-z0-9_]{0,62}$",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_result_bytes": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_rows": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_write_bytes": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/definitions/rule"
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "schema": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema",
+    "name",
+    "rules"
+  ],
+  "title": "Agent Boundary policy document (schema 1)",
+  "type": "object",
+  "x-agent-boundary": {
+    "authoritative_validation": "POST /v1/policies/{pid}/validate",
+    "schema_version": 1,
+    "semantic_only": [
+      "Condition nesting deeper than 8 levels is rejected.",
+      "Documents larger than 262144 bytes (serialized) are rejected.",
+      "Rule ids must be unique within a document.",
+      "Path prefixes must be canonical: NFC, no compatibility characters, no backslash, no control characters, no empty, '.' or '..' segments, segments up to 255 characters, at most 1024 characters.",
+      "Integers must be JSON integers; the schema dialect also accepts values such as 1.0.",
+      "Tool names and argument names are checked against the active registry and grants at evaluation time, not by the document validator."
+    ]
+  }
+}

@@ -110,6 +110,22 @@
           }
         ]
       }
+    },
+    {
+      "id": "R6",
+      "effect": "allow",
+      "description": "security analyst reads evidence of the task its grant names (read-only, scoped by the grant)",
+      "tools": [
+        "evidence__task_overview",
+        "evidence__list_events",
+        "evidence__list_calls",
+        "evidence__get_call",
+        "evidence__policy_rules",
+        "evidence__checkpoint_coverage"
+      ],
+      "when": {
+        "all": []
+      }
     }
   ]
 }

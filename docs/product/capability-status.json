@@ -6,7 +6,7 @@
       "id": "01",
       "name": "Universal AI Agent and MCP Gateway",
       "status": "backend verified",
-      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine, registry page. Only the harness client exists; no autonomous agent."
+      "note": "MCP over Streamable HTTP, pinned tools, drift quarantine, registry page. Agent runtime (phase 005.3) drives a model only through the gateway; off by default, live-model verification pending."
     },
     {
       "id": "02",
@@ -72,7 +72,7 @@
       "id": "12",
       "name": "Restricted AI Security Analyst",
       "status": "planned",
-      "note": "Not started. Needs model credentials."
+      "note": "Implemented behind configuration (phase 005.4): read-only evidence tools through the gateway, validated citations. Live-model verification pending."
     }
   ]
 }

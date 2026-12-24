@@ -6,6 +6,9 @@ import { api } from "@/lib/api";
 import { can } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { initialState, isDirty, planSave, reducer } from "@/lib/policyEditor";
+import { PolicyMonaco } from "@/features/policy/PolicyMonaco";
+import { PolicyDiff } from "@/features/policy/PolicyDiff";
+import { TestCaseTable, type TestReport } from "@/features/policy/TestCaseTable";
 import { PolicyComposer } from "@/components/PolicyComposer";
 import { Badge, Empty, ErrorBox, Json, Loading, stateTone } from "@/components/ui";
 import { useSession } from "../layout";
@@ -19,13 +22,17 @@ export default function Policies() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["policies"], queryFn: () => api<Version[]>("/v1/policies"), refetchInterval: 4000 });
   const [ed, dispatch] = useReducer(reducer, initialState);
-  const [out, setOut] = useState<unknown>(null);
+  const [out, setOut] = useState<{ id: string; data: unknown } | null>(null);
   const [requireTests, setRequireTests] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const loadSeq = useRef(0);
   const author = can(me, ["POST", "/v1/policies"]);
   const publisher = can(me, ["POST", "/v1/policies/{pid}/publish"]);
+  const mayValidate = can(me, ["POST", "/v1/policies/{pid}/validate"]);
+  const mayTest = can(me, ["POST", "/v1/policies/{pid}/run-tests"]);
+  const mayActivate = can(me, ["POST", "/v1/policy-activations"]);
+  const mayRead = can(me, ["GET", "/v1/policies/{pid}"]);
   const dirty = isDirty(ed);
   const selected = ed.selected;
   const selectedVersion = list.data?.find((v) => v.id === selected) ?? null;
@@ -38,8 +45,12 @@ export default function Policies() {
   }, [dirty]);
 
   const act = useMutation({
-    mutationFn: async (fn: () => Promise<unknown>) => fn(),
-    onSuccess: (r) => { setOut(r); setErr(null); void qc.invalidateQueries({ queryKey: ["policies"] }); },
+    mutationFn: ({ run }: { id: string; run: () => Promise<unknown> }) => run(),
+    onMutate: () => { setOut(null); setErr(null); },
+    onSuccess: (data, { id }) => {
+      setOut({ id, data });
+      void qc.invalidateQueries({ queryKey: ["policies"] });
+    },
     onError: (e) => setErr(describeError(e).detail),
   });
 
@@ -66,7 +77,7 @@ export default function Policies() {
     try {
       const created = await api<{ id: string; version: number; issues?: Issue[] }>("/v1/policies", { json: { key: plan.key, document: JSON.parse(ed.text) as unknown } });
       dispatch({ type: "saved", source: { id: created.id, key: plan.key, version: created.version, status: "draft" } });
-      setOut(created);
+      setOut({ id: created.id, data: created });
       setErr(null);
       void qc.invalidateQueries({ queryKey: ["policies"] });
     } catch (e) {
@@ -87,25 +98,50 @@ export default function Policies() {
         <div className="table-wrap"><table aria-label="Policy versions"><thead><tr><th>Key</th><th>Version</th><th>Status</th><th>IR hash</th><th><span className="sr">Actions</span></th></tr></thead>
           <tbody>{list.data?.map((v) => (
             <tr key={v.id} className={v.id === selected ? "sel" : ""}><td className="wrap">{v.key}</td><td>{v.version}</td><td><Badge tone={stateTone(v.status)}>{v.status}</Badge></td><td className="mono">{v.ir_hash?.slice(0, 16) ?? ""}</td>
-              <td><button aria-pressed={v.id === selected} aria-label={`Select ${v.key} version ${v.version}`} onClick={() => dispatch({ type: "select", id: v.id })}>Select</button></td></tr>))}</tbody></table></div>
+              <td><button aria-pressed={v.id === selected} aria-label={`Select ${v.key} version ${v.version}`} disabled={act.isPending || saving} onClick={() => {
+                if (v.id !== selected) { setOut(null); setErr(null); }
+                dispatch({ type: "select", id: v.id });
+              }}>Select</button></td></tr>))}</tbody></table></div>
       )}
       {selected && (
         <div className="card" style={{ marginTop: "1rem" }} aria-label="Selected version">
           <strong>Selected version</strong>{" "}
           <span className="mono wrap">{selectedVersion ? `${selectedVersion.key} v${selectedVersion.version}` : selected.slice(0, 8)}</span>
           <div className="row" style={{ marginTop: "0.6rem" }}>
-            <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/validate`, { method: "POST" }))}>Validate and analyze</button>
-            <button onClick={() => act.mutate(() => api(`/v1/policies/${selected}/run-tests`, { method: "POST" }))}>Run saved tests</button>
+            {mayValidate && <button disabled={act.isPending || saving} onClick={() => act.mutate({
+              id: selected, run: () => api(`/v1/policies/${selected}/validate`, { method: "POST" }),
+            })}>Validate and analyze</button>}
+            {mayTest && <button disabled={act.isPending || saving} onClick={() => act.mutate({
+              id: selected, run: () => api<TestReport>(`/v1/policies/${selected}/run-tests`, { method: "POST" }),
+            })}>Run saved tests</button>}
             {publisher && (
               <label style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", margin: 0 }}>
                 <input type="checkbox" style={{ width: "auto" }} checked={requireTests} onChange={(e) => setRequireTests(e.target.checked)} />
                 Require saved tests to pass before publishing
               </label>
             )}
-            {publisher && <button className="primary" onClick={() => act.mutate(() => api(`/v1/policies/${selected}/publish`, { json: { require_tests_pass: requireTests } }))}>Publish</button>}
-            {publisher && <button className="primary" onClick={() => { if (window.confirm("Activate this version for all new calls?")) act.mutate(() => api("/v1/policy-activations", { json: { policy_version_id: selected } })); }}>Activate</button>}
-            {selectedVersion && <button onClick={() => void openInEditor(selectedVersion)}>Open in editor</button>}
+            {publisher && <button className="primary" disabled={act.isPending || saving} onClick={() => {
+              if (window.confirm("Publish the selected saved version? Published versions cannot be edited.")) {
+                act.mutate({ id: selected, run: () => api(`/v1/policies/${selected}/publish`, { json: { require_tests_pass: requireTests } }) });
+              }
+            }}>Publish</button>}
+            {mayActivate && <button className="primary" disabled={act.isPending || saving} onClick={() => {
+              if (window.confirm("Activate this version for all new calls?")) {
+                act.mutate({ id: selected, run: () => api("/v1/policy-activations", { json: { policy_version_id: selected } }) });
+              }
+            }}>Activate</button>}
+            {author && mayRead && selectedVersion && <button onClick={() => void openInEditor(selectedVersion)}>Open in editor</button>}
           </div>
+          {dirty && <p className="muted">Version actions use the saved document. Unsaved changes stay in the editor.</p>}
+          {act.isPending && <p role="status">Waiting for the server…</p>}
+          {out && out.id === selected && out.data != null && (
+            <section aria-label="Server result">
+              <h2>Result</h2>
+              <IssuesView value={out.data} />
+              <details><summary>View server response</summary><Json value={out.data} /></details>
+            </section>
+          )}
+          {mayRead && selectedVersion && <PolicyDiff key={selected} target={selectedVersion} versions={list.data ?? []} />}
         </div>
       )}
       {author && (
@@ -137,10 +173,9 @@ export default function Policies() {
               </div>
             )}
           </div>
-          <label htmlFor="pdoc">Policy document (JSON, schema 1)</label>
-          <textarea id="pdoc" value={ed.text} onChange={(e) => dispatch({ type: "edit", text: e.target.value })} spellCheck={false} />
+          <PolicyMonaco value={ed.text} onChange={(text) => dispatch({ type: "edit", text })} />
           <div className="row" style={{ marginTop: "0.6rem" }}>
-            <button className="primary" disabled={saving || ed.loading || !plan.ok} aria-describedby={!plan.ok ? "save-why" : undefined} onClick={() => void save()}>{saving ? "Saving…" : savedKindLabel}</button>
+            <button className="primary" disabled={saving || act.isPending || ed.loading || !plan.ok} aria-describedby={!plan.ok ? "save-why" : undefined} onClick={() => void save()}>{saving ? "Saving…" : savedKindLabel}</button>
             <button disabled={ed.loading} onClick={() => { if (confirmDiscard("Starting a new document")) dispatch({ type: "new_document" }); }}>Start a new document</button>
             {ed.source && <button disabled={!dirty} onClick={() => { if (window.confirm("Discard your changes and restore the loaded document?")) dispatch({ type: "edit", text: ed.baseline }); }}>Discard changes</button>}
           </div>
@@ -151,26 +186,31 @@ export default function Policies() {
         </>
       )}
       {err && <p className="err" role="alert">{err}</p>}
-      {out !== null && (
-        <>
-          <h2>Result</h2>
-          <IssuesView value={out} />
-          <Json value={out} />
-        </>
-      )}
     </>
   );
 }
 
 function IssuesView({ value }: { value: unknown }) {
-  const v = value as { issues?: Issue[]; findings?: Finding[]; status?: string; total?: number; failed?: number };
+  const v = value as { issues?: Issue[]; findings?: Finding[]; blocking?: boolean };
+  const tests = value as TestReport;
   return (
     <>
-      {v.status === "not_tested" && <p role="status" data-testid="tests-status"><Badge tone="hold">Not tested</Badge> No test cases exist for this version, so nothing has been verified. Add test cases before relying on this result.</p>}
-      {v.status === "passed" && <p role="status" data-testid="tests-status"><Badge tone="ok">Passed</Badge> All {v.total} saved test case(s) passed.</p>}
-      {v.status === "failed" && <p role="status" data-testid="tests-status"><Badge tone="deny">Failed</Badge> {v.failed} of {v.total} saved test case(s) failed.</p>}
-      {v.issues && v.issues.length > 0 && <ul className="err">{v.issues.map((i, n) => <li key={n}><span className="mono">{i.pointer || "/"}</span> {i.message}</li>)}</ul>}
-      {v.findings && v.findings.length > 0 && <ul>{v.findings.map((f, n) => <li key={n}><Badge tone="hold">{f.code}</Badge> {f.message}</li>)}</ul>}
+      {typeof v.blocking === "boolean" && (
+        <p role="status" data-testid="server-validation">
+          <Badge tone={v.blocking ? "deny" : "ok"}>{v.blocking ? "Validation blocked" : "Validation passed"}</Badge>
+          {" "}{v.issues?.length ?? 0} issues · {v.findings?.length ?? 0} findings
+        </p>
+      )}
+      {v.issues && v.issues.length > 0 && <ul className="err">{v.issues.map((i, n) => (
+        <li key={n}><span className="mono">{i.pointer || "/"}</span> {i.message}</li>
+      ))}</ul>}
+      {v.findings && v.findings.length > 0 && <ul>{v.findings.map((f, n) => (
+        <li key={n}>
+          <Badge tone="hold">{f.severity} · {f.code}</Badge> {f.message}
+          {f.rule_ids?.length > 0 && <span className="mono wrap"> · {f.rule_ids.join(", ")}</span>}
+        </li>
+      ))}</ul>}
+      {Array.isArray(tests.results) && <TestCaseTable report={tests} />}
     </>
   );
 }

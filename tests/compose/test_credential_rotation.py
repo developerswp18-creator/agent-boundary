@@ -8,6 +8,7 @@ its own volumes). It never touches another project's containers or volumes: tear
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import shutil
@@ -168,3 +169,114 @@ def test_ledger_events_preserved_after_rotation(project):
     r = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
                         "select count(*) from events")
     assert int(r.stdout.strip()) > 0
+
+
+def test_api_container_holds_no_owner_password_and_cannot_migrate(project):
+    """Phase 005.2: owner-privileged work runs only in the one-shot migrate service."""
+    env = project.compose("exec", "-T", "api", "printenv", "POSTGRES_PASSWORD", check=False)
+    assert env.returncode != 0 and env.stdout.strip() == ""
+    r = project.admin("migrate", check=False)
+    assert r.returncode == 2 and "owner password is not configured" in r.stderr
+    for s in project.secrets:
+        assert s not in r.stdout + r.stderr
+
+
+def test_migrate_service_completed_and_a_rerun_changes_nothing(project):
+    ps = project.compose("ps", "-a", "--format", "json", "migrate").stdout
+    rows = [json.loads(line) for line in ps.splitlines() if line.strip().startswith("{")]
+    if not rows and ps.strip().startswith("["):
+        rows = json.loads(ps)
+    assert rows and all(int(r.get("ExitCode", -1)) == 0 for r in rows), ps
+    key = hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest()
+    creds = project.read("/data/credentials.tsv")
+    events = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab",
+                             "-Atc", "select count(*) from events").stdout.strip()
+    rerun = project.compose("run", "--rm", "migrate", check=False)
+    assert rerun.returncode == 0, project.scrub(rerun.stdout + rerun.stderr)[-500:]
+    project.compose("restart", "api")
+    project.compose("up", "--wait", "api")
+    assert hashlib.sha256(project.read("/data/signing.key").encode()).hexdigest() == key
+    assert project.read("/data/credentials.tsv") == creds
+    after = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab",
+                            "-Atc", "select count(*) from events").stdout.strip()
+    assert int(after) >= int(events)
+
+
+def test_session_secret_is_created_once_and_private(project):
+    mode = project.compose("exec", "-T", "api", "stat", "-c", "%a",
+                           "/data/session.secret").stdout.strip()
+    assert mode == "600"
+    first = project.read("/data/session.secret")
+    project.compose("restart", "api")
+    project.compose("up", "--wait", "api")
+    assert project.read("/data/session.secret") == first
+
+
+def test_evidence_role_is_provisioned_read_only(project):
+    """Phase 005.4: the migrate service creates the ab_evidence password once in the data
+    volume and enables its login; the role can read evidence tables only, and cannot write."""
+    mode = project.compose("exec", "-T", "api", "stat", "-c", "%a",
+                           "/data/evidence-db.secret").stdout.strip()
+    assert mode == "600"
+    pw = project.read("/data/evidence-db.secret").strip()
+    project.secrets.append(pw)
+    url = f"postgresql://ab_evidence:{pw}@127.0.0.1:5432/ab"
+
+    def psql(sql: str) -> subprocess.CompletedProcess[str]:
+        return project.compose("exec", "-T", "postgres", "psql", url, "-v", "ON_ERROR_STOP=1",
+                               "-Atc", sql, check=False)
+
+    ok = psql("select count(*) >= 0 from events")
+    assert ok.returncode == 0 and ok.stdout.strip() == "t", project.scrub(ok.stderr)
+    for table in ("operators", "operator_sessions", "task_tokens", "signing_keys",
+                  "idempotency_keys", "upstreams"):
+        r = psql(f"select 1 from {table} limit 1")  # noqa: S608 - fixed table names
+        assert r.returncode != 0 and "permission denied" in r.stderr, table
+    r = psql("insert into alerts (rule, severity, message, dedupe_key) values"
+             " ('x', 'info', 'x', 'evidence-role-write-test')")
+    assert r.returncode != 0 and "permission denied" in r.stderr
+    # A restart keeps the same password (the file is created once).
+    project.compose("up", "--wait", "migrate", check=False)
+    assert project.read("/data/evidence-db.secret").strip() == pw
+
+
+def test_policy_test_cases_save_through_the_api_as_the_app_role(project):
+    """Migration 0006: POST /v1/policies/{id}/tests works in the real stack (API runs as
+    ab_app). A second save with the same name updates the one row; a role without
+    policy_author is refused."""
+    # An earlier test in this module rotates every dev password into credentials-new.tsv.
+    rotated = project.compose("exec", "-T", "api", "test", "-f", "/data/credentials-new.tsv",
+                              check=False).returncode == 0
+    creds = _creds(project.read("/data/credentials-new.tsv" if rotated
+                                else "/data/credentials.tsv"))
+    base = f"http://127.0.0.1:{project.port}"
+
+    def client(user: str) -> tuple[httpx.Client, dict[str, str]]:
+        c = httpx.Client(base_url=base, timeout=15)
+        r = c.post("/v1/auth/login", json={"username": user, "password": creds[user]})
+        assert r.status_code == 200, r.text
+        return c, {"X-CSRF-Token": r.json()["csrf_token"]}
+
+    author, h = client("dev-author")
+    doc = json.loads((ROOT / "infra" / "dev" / "policy.json").read_text())
+    r = author.post("/v1/policies", headers=h, json={"key": f"grant-{uuid.uuid4().hex[:6]}",
+                                                     "document": doc})
+    assert r.status_code < 300, r.text
+    pid = str(uuid.UUID(r.json()["id"]))
+    case = {"name": "read-case", "expected_outcome": "deny",
+            "input": {"tool": "filesystem__read_file", "arguments": {"path": "/public/a.txt"}}}
+    first = author.post(f"/v1/policies/{pid}/tests", headers=h, json=case)
+    assert first.status_code == 201, first.text  # failed with 500 before migration 0006
+    again = author.post(f"/v1/policies/{pid}/tests", headers=h,
+                        json={**case, "expected_outcome": "allow"})
+    assert again.status_code == 201, again.text
+    run = author.post(f"/v1/policies/{pid}/run-tests", headers=h)
+    assert run.status_code == 200, run.text
+    results = run.json()["results"]
+    assert [x["name"] for x in results] == ["read-case"] and results[0]["expected"] == "allow"
+    rows = project.compose("exec", "-T", "postgres", "psql", "-U", "ab_owner", "-d", "ab", "-Atc",
+                           f"select count(*) from policy_tests where policy_version_id = '{pid}'",  # noqa: S608 - pid is a parsed UUID
+                           ).stdout.strip()
+    assert rows == "1"
+    auditor, ha = client("dev-auditor")
+    assert auditor.post(f"/v1/policies/{pid}/tests", headers=ha, json=case).status_code == 403

@@ -1,0 +1,41 @@
+name: python-dependencies
+
+# Maintenance workflow for the Python dependency set. It never commits anything.
+# Resolves uv.lock from the pyproject files, proves a locked sync, prints the resolved versions
+# of requested packages, and uploads the lockfile for review. Run on deps/** branches or manually.
+on:
+  push:
+    branches: ["deps/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Resolve uv.lock (only what the pyproject changes require)
+        run: |
+          uv lock --python 3.12
+          git diff --stat -- uv.lock | tail -2 || true
+      - name: Locked sync must succeed with the resolved lockfile
+        run: uv sync --all-packages --locked --python 3.12
+      - name: Resolved versions of requested packages
+        run: |
+          uv pip list --python .venv/bin/python 2>/dev/null | grep -iE "opentelemetry|protobuf|requests|googleapis" || true
+          uv tree --package agent-boundary-api --depth 2 2>/dev/null | grep -iE "opentelemetry" | head -20 || true
+      - name: Import check
+        run: uv run python -c "import opentelemetry.sdk.trace, opentelemetry.exporter.otlp.proto.http.trace_exporter; from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter; print('otel ok')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-dependencies
+          path: uv.lock

@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from agent_boundary.config import Settings
 from agent_boundary.gateway.pipeline import CallOutcome, Gateway
-from agent_boundary.observability import metrics
+from agent_boundary.observability import metrics, tracing
 from agent_boundary.persistence.db import Database
 from agent_boundary.services.tasks import TaskContext, authenticate_token
 
@@ -74,6 +74,22 @@ class McpAuth:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        status: dict[str, int] = {}
+
+        async def send_status(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                status["code"] = int(message["status"])
+            await send(message)
+
+        tp = next((v.decode("latin-1") for k, v in scope["headers"] if k == b"traceparent"), None)
+        with tracing.remote_parent({"traceparent": tp} if tp else {}), \
+                tracing.span("mcp.request", **{"http.request.method": scope.get("method")}) as sp:
+            await self._handle(scope, receive, send_status)
+            tracing.set_attrs(sp, **{"http.response.status_code": status.get("code")})
+            if status.get("code", 500) >= 400:
+                tracing.fail(sp, f"http_{status.get('code', 500)}")
+
+    async def _handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         token = None
         for k, v in scope["headers"]:
             if k == b"authorization":
@@ -81,12 +97,18 @@ class McpAuth:
                 if value[:7].lower() == "bearer ":
                     token = value[7:].strip()
                 break
-        try:
-            task = await authenticate_token(self.db, token)
-        except Exception:
-            log.exception("authentication backend failure")
-            await _reject(send, 503, "service_unavailable")
-            return
+        with tracing.span("auth.task_token") as auth_span:
+            try:
+                task = await authenticate_token(self.db, token)
+            except Exception:
+                log.exception("authentication backend failure")
+                tracing.fail(auth_span, "service_unavailable")
+                await _reject(send, 503, "service_unavailable")
+                return
+            tracing.set_attrs(auth_span, **{"ab.outcome": "ok" if task else "denied",
+                                            "ab.task_id": task.task_id if task else None})
+            if task is None:
+                tracing.fail(auth_span, "unauthenticated")
         if task is None:
             metrics.AUTH_FAILURES.labels("task_token").inc()
             await _reject(send, 401, "unauthenticated")

@@ -1,0 +1,19 @@
+/* Agent runtime styles (owner: Hamza). Imported by the agent pages after app/globals.css.
+   Use the tokens in app/globals.css (var(--...)); classes are prefixed ag-. */
+.ag-notice { display: grid; gap: 0.3rem; border: 1px solid var(--line); border-left: 4px solid var(--hold); border-radius: 10px; background: var(--ink-2); padding: 0.8rem 1rem; margin: 0.8rem 0; }
+.ag-notice.ag-ready { border-left-color: var(--pass); }
+.ag-notice p { margin: 0; }
+.ag-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.ag-tools li { border: 1px solid var(--line); border-radius: 6px; padding: 0.1rem 0.45rem; font-family: var(--mono); font-size: var(--step--1); }
+.ag-tools li.ag-off { color: var(--muted); text-decoration: line-through; }
+.ag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.ag-head h1 { margin-right: auto; }
+.ag-answer { white-space: pre-wrap; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); padding: 0.8rem 1rem; }
+.ag-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.ag-step { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); padding: 0.6rem 0.8rem; }
+.ag-step-n { font-family: var(--mono); color: var(--muted); }
+.ag-step-t { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-weight: 600; }
+.ag-step-l { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-step-l.mono { font-size: var(--step--1); }
+.ag-step-links { display: flex; gap: 0.8rem; margin-top: 0.3rem; font-size: var(--step--1); }
+.ag-events { max-height: 22rem; overflow: auto; }
