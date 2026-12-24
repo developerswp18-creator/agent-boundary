@@ -61,7 +61,7 @@ Errors (block activation): schema errors, duplicate ids, post-phase conditions i
 
 ## 6. API
 
-`POST /v1/policies` (create draft), `PUT /v1/policies/{id}` (draft only), `POST /v1/policies/{id}/validate`, `POST /v1/policies/{id}/tests`, `POST /v1/policies/{id}/run-tests`, `POST /v1/policies/{id}/publish`, `GET /v1/policies`, `GET /v1/policies/{id}`, `GET /v1/policies/{a}/diff/{b}`, `POST /v1/policy-activations`, `GET /v1/policy-schema` (JSON Schema for the editor, generated from the Pydantic models).
+`POST /v1/policies` (create draft), `PUT /v1/policies/{id}` (draft only), `POST /v1/policies/{id}/validate`, `POST /v1/policies/{id}/tests`, `POST /v1/policies/{id}/run-tests`, `POST /v1/policies/{id}/publish`, `GET /v1/policies`, `GET /v1/policies/{id}`, `POST /v1/policy-activations`, `GET /v1/policies/schema` (JSON Schema for the editor, generated from the Pydantic models; exported as `docs/product/policy-schema.v1.json`). There is no server diff route: the editor loads each version with `GET /v1/policies/{id}` and compares them in the browser (`apps/web/src/features/policy/PolicyDiff.tsx`).
 
 ## 7. Visual composer design (P0 follow-up)
 

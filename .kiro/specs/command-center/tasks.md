@@ -13,7 +13,7 @@ Nothing started. Check only after implementation and passing CI. Depends on M4, 
 - [x] T-CC-09 Call detail with decision explanation and evidence link. Verify: CC-10. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
 - [x] T-CC-10 Topology view (React Flow, ELK worker) with list alternative. Verify: Playwright, keyboard test. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50366264269)
 - [x] T-CC-11 Health and alerts views. Verify: CC-07, CC-09. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50234961320)
-- [ ] T-CC-12 Charts with accessible table alternatives. Verify: CC-06 equality check.
+- [x] T-CC-12 Charts with accessible table alternatives. Verify: CC-06 equality check in Playwright `operations-v2.spec.ts`. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/51558912204)
 - [x] T-CC-13 Accessibility pass. Verify: CC-08 axe and keyboard scripts. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50366264269)
-- [ ] T-CC-14 Append-to-render latency measurement. Verify: NF-02 reported with method.
+- [x] T-CC-14 Append-to-render latency measurement. Verify: NF-02 reported with method in `docs/performance/nf02-latency.md` (occurred_at-to-first-DOM-insertion approximation, one CI run) and Playwright `latency.spec.ts`. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/51558912204)
 - [x] T-CC-15 Docs: UI states and data sources table. Verify: docs validation. (CI: https://github.com/developerswp18-creator/agent-boundary/actions/runs/50367984743)
