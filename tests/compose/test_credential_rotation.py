@@ -244,9 +244,11 @@ def test_policy_test_cases_save_through_the_api_as_the_app_role(project):
     """Migration 0006: POST /v1/policies/{id}/tests works in the real stack (API runs as
     ab_app). A second save with the same name updates the one row; a role without
     policy_author is refused."""
-    creds = _creds(project.read("/data/credentials.tsv"))
-    if "dev-author" not in creds:  # rotated by an earlier test in this module
-        creds = _creds(project.read("/data/credentials-new.tsv"))
+    # An earlier test in this module rotates every dev password into credentials-new.tsv.
+    rotated = project.compose("exec", "-T", "api", "test", "-f", "/data/credentials-new.tsv",
+                              check=False).returncode == 0
+    creds = _creds(project.read("/data/credentials-new.tsv" if rotated
+                                else "/data/credentials.tsv"))
     base = f"http://127.0.0.1:{project.port}"
 
     def client(user: str) -> tuple[httpx.Client, dict[str, str]]:
