@@ -101,7 +101,7 @@ const binding: JsonSchemaBinding = { uri: "urn:agent-boundary:policy-document:v1
 
 | Sequence | Rule |
 |----------|------|
-| Alembic migrations | Only Hamza creates them; next is `0006` |
+| Alembic migrations | Only Hamza creates them; next is `0007` |
 | ADRs | `0006` Gulshair (external checkpoint anchoring, T-EV-23); `0007` Hamza (agent runtime); `0008` Hamza (security analyst); `0009` Hamza; `0010` and `0011` Atiya; `0012` story |
 | Spec directories | New ones are created by their area owner: `.kiro/specs/replay/`, `.kiro/specs/verification-lab/` (Gulshair); others Hamza |
 | Nav orders | Operations 10 to 79 and 90 to 99, evidence 80 to 89, agent 100 and up |
