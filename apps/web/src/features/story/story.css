@@ -79,3 +79,9 @@
 .lede { max-width: 40rem; }
 .modules li { background: rgba(10, 14, 22, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .closing p { background: none; border: 0; padding: 0; margin-left: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Phase 010: motion controls are visually hidden but stay in the accessibility tree and in the
+   tab order; they appear in the top-right corner while a keyboard user is focused inside them. */
+.controls:not(:focus-within) { position: fixed; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; opacity: 1; }
+.controls:focus-within { opacity: 1; background: rgba(6, 10, 18, 0.9); border-color: #33445a; }

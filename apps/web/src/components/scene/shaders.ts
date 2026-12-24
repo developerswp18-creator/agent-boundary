@@ -52,7 +52,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   // Fine telemetry streams: small points, capped so nothing reads as a blob behind text.
-  gl_PointSize = clamp(uPixelRatio * (1.0 + 1.4 * aSeed.z) * (12.0 / -mv.z), 1.0, 5.0);
+  gl_PointSize = clamp(uPixelRatio * (1.3 + 1.9 * aSeed.z) * (13.0 / -mv.z), 1.0, 6.5);
 }
 `;
 
@@ -64,12 +64,13 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r = length(c);
   if (r > 0.5) discard;
-  float soft = smoothstep(0.5, 0.18, r);
-  vec3 col = vec3(0.5, 0.6, 0.75);
-  if (vClass > 0.5 && vClass < 1.5) col = vec3(0.37, 0.95, 1.0);
+  float soft = smoothstep(0.5, 0.12, r);
+  float core = smoothstep(0.22, 0.0, r);  // bright centre for a luminous trail
+  vec3 col = vec3(0.6, 0.72, 0.9);
+  if (vClass > 0.5 && vClass < 1.5) col = vec3(0.22, 0.74, 0.97);
   else if (vClass > 1.5 && vClass < 2.5) col = vec3(1.0, 0.36, 0.48);
   else if (vClass > 2.5) col = vec3(1.0, 0.76, 0.37);
-  gl_FragColor = vec4(col, soft * vAlpha * 0.55);
+  gl_FragColor = vec4(col * (1.0 + 0.8 * core), min(1.0, (soft * 0.85 + core * 0.5) * vAlpha));
 }
 `;
 
@@ -100,7 +101,8 @@ void main() {
   float ripple = 0.5 + 0.5 * sin(length(vUv - 0.5) * 38.0 - uTime * 1.6);
   float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) *
                smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-  float a = (0.06 + grid * 0.8 + fres * 0.7 + ripple * 0.06) * edge * uStrength;
-  gl_FragColor = vec4(vec3(0.42, 0.97, 1.0) * (0.75 + 0.35 * ripple), min(1.0, a));
+  float a = (0.08 + grid * 0.9 + fres * 0.9 + ripple * 0.08) * edge * uStrength;
+  vec3 c = mix(vec3(0.22, 0.74, 0.97), vec3(0.2, 0.83, 0.6), vUv.y);  // sky to emerald
+  gl_FragColor = vec4(c * (0.9 + 0.45 * ripple), min(1.0, a));
 }
 `;

@@ -84,13 +84,15 @@ function glow(color: string, opacity = 1) {
 /** Section 1: the zero-trust boundary ring the streams pass through. */
 function BoundaryRing({ progress }: { progress: React.RefObject<number> }) {
   const g = useRef<THREE.Group>(null);
-  const mats = useMemo(() => [glow("#5ef2ff", 0.9), glow("#5ef2ff", 0.35), glow("#c58bff", 0.5)], []);
+  const mats = useMemo(() => [glow("#38bdf8", 1), glow("#34d399", 0.7), glow("#38bdf8", 0.8), glow("#38bdf8", 0.16)], []);
+  const peak = useMemo(() => [1, 0.7, 0.8, 0.16], []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
   useFrame(({ clock }) => {
     if (!g.current) return;
     const k = band(progress.current ?? 0, -0.2, 0.36, 0.12);
     g.current.visible = k > 0.01;
-    mats[0]!.opacity = 0.85 * k; mats[1]!.opacity = 0.3 * k; mats[2]!.opacity = 0.45 * k;
+    const pulse = 0.85 + 0.15 * Math.sin(clock.elapsedTime * 1.4);
+    mats.forEach((m, i) => { m.opacity = peak[i]! * k * (i === 3 ? pulse : 1); });
     const t = clock.elapsedTime;
     g.current.children[0]!.rotation.z = t * 0.25;
     g.current.children[1]!.rotation.z = -t * 0.12;
@@ -98,9 +100,10 @@ function BoundaryRing({ progress }: { progress: React.RefObject<number> }) {
   });
   return (
     <group ref={g} position={[BOUNDARY_X, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-      <mesh material={mats[0]}><torusGeometry args={[4.6, 0.025, 8, 160]} /></mesh>
-      <mesh material={mats[1]}><torusGeometry args={[5.1, 0.012, 6, 160, Math.PI * 1.6]} /></mesh>
-      <mesh material={mats[2]}><torusGeometry args={[4.2, 0.018, 6, 64, Math.PI * 0.35]} /></mesh>
+      <mesh material={mats[0]}><torusGeometry args={[4.6, 0.05, 10, 180]} /></mesh>
+      <mesh material={mats[1]}><torusGeometry args={[5.15, 0.03, 8, 180, Math.PI * 1.6]} /></mesh>
+      <mesh material={mats[2]}><torusGeometry args={[4.15, 0.04, 8, 72, Math.PI * 0.45]} /></mesh>
+      <mesh material={mats[3]}><torusGeometry args={[4.6, 0.32, 12, 180]} /></mesh>
     </group>
   );
 }
@@ -113,7 +116,7 @@ function Containment({ progress }: { progress: React.RefObject<number> }) {
   const mats = useMemo(() => {
     const wire = glow("#5ef2ff", 0.35);
     wire.wireframe = true;
-    return [glow("#5ef2ff", 0.8), glow("#5ef2ff", 0.55), glow("#ffc15e", 0.6), wire];
+    return [glow("#38bdf8", 1), glow("#34d399", 0.85), glow("#38bdf8", 0.75), wire, glow("#34d399", 0.55)];
   }, []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
   const start = useMemo(() => [[1.1, 0.4, 0.2], [-0.7, 1.2, -0.5], [0.3, -0.9, 1.3]] as const, []);
@@ -130,7 +133,7 @@ function Containment({ progress }: { progress: React.RefObject<number> }) {
       const spin = (1 - lock) * clock.elapsedTime * (0.3 + i * 0.15);
       r.rotation.set(s0[0] * (1 - lock) + spin, s0[1] * (1 - lock), s0[2] * (1 - lock));
     });
-    mats.forEach((m, i) => { m.opacity = k * [0.8, 0.55, 0.6, 0.35][i]!; });
+    mats.forEach((m, i) => { m.opacity = k * [1, 0.85, 0.75, 0.7, 0.55][i]! * (i === 4 ? 0.6 + 0.4 * lock : 1); });
     if (shield.current) {
       shield.current.rotation.y += delta * (0.4 - 0.3 * lock);
       shield.current.scale.setScalar(0.8 + 0.4 * lock);
@@ -140,11 +143,14 @@ function Containment({ progress }: { progress: React.RefObject<number> }) {
     <group ref={g} position={[4, -0.5, 0]}>
       {[1.4, 2.1, 2.8].map((r, i) => (
         <mesh key={r} ref={(m) => { rings.current[i] = m; }} material={mats[i]}>
-          <torusGeometry args={[r, 0.02, 8, 128]} />
+          <torusGeometry args={[r, 0.045, 10, 160]} />
         </mesh>
       ))}
       <mesh ref={shield} material={mats[3]}>
-        <icosahedronGeometry args={[0.85, 0]} />
+        <icosahedronGeometry args={[0.85, 1]} />
+      </mesh>
+      <mesh material={mats[4]}>
+        <icosahedronGeometry args={[0.42, 2]} />
       </mesh>
     </group>
   );
@@ -169,7 +175,7 @@ function Flow({ count, progress }: { count: number; progress: React.RefObject<nu
   useFrame(({ clock, gl }) => {
     uniforms.uTime.value = clock.elapsedTime;
     uniforms.uPixelRatio.value = gl.getPixelRatio();
-    uniforms.uIntensity.value = 0.45 + 0.25 * Math.min(1, (progress.current ?? 0) * 3);
+    uniforms.uIntensity.value = 0.6 + 0.35 * Math.min(1, (progress.current ?? 0) * 3);
   });
   return (
     <points geometry={geometry} frustumCulled={false}>
@@ -208,12 +214,12 @@ const LINKS = 18;
 function ChainAndModules({ modules, progress }: { modules: ModuleChip[]; progress: React.RefObject<number> }) {
   const group = useRef<THREE.Group>(null);
   const links = useMemo(() => Array.from({ length: LINKS }, (_, i) => i), []);
-  const nodeMats = useMemo(() => links.map(() => new THREE.MeshStandardMaterial({ color: "#0c1a22", emissive: "#5ef2ff", emissiveIntensity: 0.08, roughness: 0.3, metalness: 0.5 })), [links]);
+  const nodeMats = useMemo(() => links.map((i) => new THREE.MeshStandardMaterial({ color: "#0c1a22", emissive: i % 3 === 2 ? "#34d399" : "#38bdf8", emissiveIntensity: 0.12, roughness: 0.25, metalness: 0.5 })), [links]);
   const line = useMemo(() => {
     const pts = links.map((i) => new THREE.Vector3((i - 8.5) * 0.62, Math.sin(i * 0.5) * 0.35, 0));
     return new THREE.BufferGeometry().setFromPoints(pts);
   }, [links]);
-  const lineMat = useMemo(() => new THREE.LineBasicMaterial({ color: "#5ef2ff", transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), []);
+  const lineMat = useMemo(() => new THREE.LineBasicMaterial({ color: "#38bdf8", transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), []);
   const chainLine = useMemo(() => new THREE.Line(line, lineMat), [line, lineMat]);
   useEffect(() => () => { nodeMats.forEach((m) => m.dispose()); line.dispose(); lineMat.dispose(); }, [nodeMats, line, lineMat]);
   useFrame(({ clock }) => {
@@ -227,9 +233,9 @@ function ChainAndModules({ modules, progress }: { modules: ModuleChip[]; progres
     const lit = THREE.MathUtils.clamp((p - 0.58) / 0.3, 0, 1) * LINKS;
     nodeMats.forEach((m, i) => {
       const on = THREE.MathUtils.clamp(lit - i, 0, 1);
-      m.emissiveIntensity = 0.08 + 1.1 * on + (on > 0 && on < 1 ? 0.6 : 0);
+      m.emissiveIntensity = 0.12 + 1.8 * on + (on > 0 && on < 1 ? 1.0 : 0);
     });
-    lineMat.opacity = 0.15 + 0.45 * (lit / LINKS);
+    lineMat.opacity = 0.25 + 0.65 * (lit / LINKS);
   });
   return (
     <group ref={group} position={[9, -2.2, 0]}>
@@ -304,7 +310,8 @@ export default function Scene({ modules, paused, onContextLost }: { modules: Mod
     >
       <hemisphereLight args={["#7aa7ff", "#06080c", 0.55]} />
       <directionalLight position={[6, 8, 6]} intensity={1.1} color="#cfe9ff" />
-      <pointLight position={[9, -1, 3]} intensity={30} color="#5ef2ff" distance={18} />
+      <pointLight position={[9, -1, 3]} intensity={42} color="#38bdf8" distance={20} />
+      <pointLight position={[4, 2, 4]} intensity={18} color="#34d399" distance={14} />
       <CameraRig progress={progress} />
       <Flow count={TIERS[tier] ?? TIERS[1]} progress={progress} />
       <Boundary progress={progress} />
