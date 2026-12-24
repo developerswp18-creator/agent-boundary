@@ -2,6 +2,59 @@
 
 An execution control plane for autonomous AI agents. Every tool call an agent makes passes one MCP gateway, where deterministic code (never a model) decides allow, deny or hold for a human, inside a task-scoped grant. Every decision becomes evidence in a hash-chained, Ed25519-signed ledger that anyone can verify offline.
 
+## Judge quick-start: run it locally in about 3 minutes
+
+**Prerequisites:** Git and Docker with Compose v2. For the web app, either Node.js 22 with pnpm 10 (`corepack enable` provides it), or Docker alone. No model key is needed; the AI agent and analyst pages show a configuration-required state without one.
+
+**Step 1: clone and start the backend and PostgreSQL**
+
+```bash
+git clone https://github.com/developerswp18-creator/agent-boundary.git
+cd agent-boundary
+./infra/dev-up.sh
+```
+
+On first run `dev-up.sh` generates throwaway database secrets in `.docker-data/env`, builds the images and waits until the stack is healthy. The API listens on `http://127.0.0.1:8000`.
+
+**Step 2: start the web app on http://localhost:3000**
+
+Using Docker, with no local Node install:
+
+```bash
+docker run --rm -it --network host -v "$PWD:/app" -w /app/apps/web node:22-slim \
+  bash -c "corepack enable && pnpm install && pnpm build && pnpm start"
+```
+
+Or with local pnpm:
+
+```bash
+cd apps/web && pnpm install && pnpm build && pnpm start
+```
+
+The web app proxies `/v1` to `http://127.0.0.1:8000`, so it must reach the API on the host. `--network host` does that on Linux and WSL; on Docker Desktop for macOS or Windows, enable host networking in Docker Desktop settings or use the local pnpm option. The Docker option runs as root, so `node_modules` and `.next` in your checkout will be owned by root.
+
+**Step 3: get the generated login passwords**
+
+The API container creates one `dev-*` operator per role with fresh random passwords on first start and writes them inside the container to `/data/credentials.tsv`. Copy them out, then read them:
+
+```bash
+docker compose --env-file .docker-data/env -f infra/compose.yaml exec -T api cat /data/credentials.tsv > .docker-data/credentials.tsv
+cat .docker-data/credentials.tsv
+```
+
+Fallback: `docker exec agent-boundary-api-1 cat /data/credentials.tsv`. The file is tab-separated `username<TAB>password`. `.docker-data/` is gitignored; never commit it. Sign in at http://localhost:3000/login.
+
+| Account | Role | What to try |
+|---------|------|-------------|
+| `dev-admin` | admin | Everything an admin sees: upstream registry, topology, health and alerts, evidence export, all agent runs and investigations |
+| `dev-author` | policy author | **Policy Studio**: edit a policy in the Monaco editor, validate it, save test cases and run them |
+| `dev-publisher` | policy publisher | **Policy Studio**: publish and activate a policy version |
+| `dev-issuer` | task issuer | **Tasks**: issue a task with a grant; **AI agent**: start a run on your task (needs a configured model, otherwise shows what is missing) |
+| `dev-approver` | approver | **Approvals**: approve or reject held calls bound to their exact arguments (you cannot approve your own task) |
+| `dev-auditor` | auditor | **Evidence**: export a signed bundle and check it offline at `/app/evidence/verify`, or with `uv run ab-verify bundle.zip --trusted-key <hex public key>` |
+
+To fill the dashboards with real calls through the gateway (allowed, denied, approval and revocation flows), run the live verification from [Getting started](#getting-started). To try the real AI agent and analyst, follow [Optional: the real model](#optional-the-real-model-agent-and-analyst).
+
 ## Why
 
 Autonomous agents call tools with real side effects. A prompt is advice to a model, and a standing role is wider than any single task, so neither stops an injected or confused agent. Agent Boundary enforces limits outside the model, deny by default, and leaves evidence a third party can check without trusting the operator.
