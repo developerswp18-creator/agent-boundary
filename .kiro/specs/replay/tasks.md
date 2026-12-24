@@ -1,0 +1,37 @@
+# Execution Replay and Policy Time Machine (Module 10): Tasks
+
+Status: draft for review. Not yet reviewed by the user. Do not implement until approved.
+
+Nothing started. Check a box only after implementation and passing CI, with the CI run URL. Order: decisions, pure core, routes, guarantees, UI, measurement and documentation, then RP-05 last because it is blocked. Decisions D-1 to D-7 are in design section 12.
+
+## Analytical replay
+
+- [ ] T-RP-01 Record Hamza's answers to D-1..D-7 and the user's answers to the open questions; update requirements, design and tasks in the same change. Verify: `scripts/check_spec_traceability.py` and `scripts/validate_docs.py` pass and RP-01..RP-06 stay traced.
+- [ ] T-RP-02 Pure tri-state classification and diff in `replay/compare.py`: reproducibility rows, alternative-version rows, `not_reached` and `not_observable` post rows, row flags, summary counts. Verify: RP-02, RP-03 unit tests and a Hypothesis property (`null` exactly when no recomputation ran, `false` only when one ran and differed, output independent of row order).
+- [ ] T-RP-03 Pure timeline builder in `replay/timeline.py` with the gap rules and a check that the terminal event set covers the types `gateway/pipeline.py` emits. Verify: RP-01 unit tests and a Hypothesis property (every input event appears exactly once, in `seq` order, for any input order).
+- [ ] T-RP-04 In-memory verifier entry point `verify_files(files, trusted_key_hex)` in `packages/verifier`, with `verify_bundle` delegating to it and the CLI unchanged. Verify: EV-03, EV-04, EV-10 verifier tests and shared vectors pass unchanged, and a new test shows identical reports from a path and from in-memory files.
+- [ ] T-RP-05 Extract the pure bundle builder from `evidence/service.py` `export_bundle`, and use it for span and task-scope bundles built from stored rows with no checkpoint created and no event appended. Verify: existing export tests (EV-03) pass with byte-identical bundles for the same rows, and an RP-06 unit test shows the verifier accepts builder output.
+- [ ] T-RP-06 Evidence check in `replay/evidence.py`: span selection and bound, task-scope fallback with its warning, decision-to-event and IR-to-`policy.published` cross-checks, status mapping. Verify: RP-06 integration with corruption induced in the test database, an untampered task reports `verified`, and an unsigned tail reports `partial`, not `failed` (EV-10).
+- [ ] T-RP-07 `GET /v1/replay/tasks/{task_id}/timeline` in `routers/evidence_read.py`: `authz` roles, read-only repeatable-read transaction with a statement timeout, bounds, strict query model, `{code, detail}` errors, evidence block, row in `docs/operations/permissions/evidence.md`. Verify: RP-01 integration with the upstream pool stopped, RP-06 flag present when induced, 401/403/404/422 cases, and `test_router_registry.py`, `test_route_authorization.py` and `test_role_permissions_doc_matches_declarations` pass.
+- [ ] T-RP-08 `GET /v1/replay/tasks/{task_id}/reproduce` with its permissions row. Verify: RP-02 integration (a clean task has only reproduced or not-applicable rows; an induced divergent row is `false` and counted; a guard rejection is `null`, never `false`; an induced evaluator version is labeled) and every row equals `POST /v1/calls/{call_id}/re-evaluate` (GR-08 semantics preserved).
+- [ ] T-RP-09 `GET /v1/replay/tasks/{task_id}/compare?policy_version_id=` with its permissions row, plus `GET /v1/replay/policy-versions` only if `GET /v1/policies` lacks status and IR hash per version. Verify: RP-03 integration with a stricter published version (per-call diff, `not_reached`, `not_observable`, approval flag), `policy_versions` and `policy_activation` byte-identical before and after, draft 422, unknown 404, tampered IR 409.
+- [ ] T-RP-10 No-upstream guarantees: structural scan of `replay/` and the replay handlers (no `mcp`, `agent_boundary.gateway`, network or subprocess imports, no `state.pool` or `UpstreamPool` reference) and the upstream access-log tripwire test across every replay route. Verify: RP-04 (fails on any upstream request during replay) and RP-01 with upstreams stopped.
+- [ ] T-RP-11 `ab_replays_total{mode,result}` and one structured log line per replay request. Verify: RP-02 and RP-06 integration tests assert the counter for each result class, and the stack canary never appears in replay logs (NF-05).
+
+## Web
+
+- [ ] T-RP-12 Replay index and timeline pages (`/app/replay`, `/app/replay/[taskId]`), `ReplayTimeline.tsx`, `buildTimeline.ts`, `ev-replay-` styles, nav entry order 82 gated on the timeline route (Hamza updates the exact nav list in `apps/web/tests/e2e/foundation.spec.ts` in the same change). Verify: RP-01, RP-02, RP-06 Playwright against the real stack (displayed events equal the API's, `null` shown as not applicable, flag shown before results), Vitest for `buildTimeline`, keyboard operation, axe with no serious or critical violations (CC-08 bar).
+- [ ] T-RP-13 Compare page (`/app/replay/compare`) with the version picker, side-by-side diff and labels. Verify: RP-03 Playwright asserting "nothing was activated" and "same version as recorded", RP-02 results never labeled as policy testing, axe.
+- [ ] T-RP-14 Independent-check guidance on replay pages: operators allowed `POST /v1/evidence/exports` see a link to export the task and verify it in the browser (T-EV-22) or offline. Verify: RP-06 Playwright with a real export verified in the browser, and the link hidden for other roles (ST-03).
+
+## Measurement and documentation
+
+- [ ] T-RP-15 Benchmark replay of a 1,000-call task (timeline, reproduce and one compare) through the real stack. Verify: benchmark for RP-01, RP-02, RP-03 with method, hardware and timings reported in `docs/verification-reports/` against the 10 s target; a miss is reported and triggers a design review, never relaxed.
+- [ ] T-RP-16 Replay documentation (behaviour, roles, labels, limitations) in `docs/operations/evidence-ui.md`, and requests to Hamza for the `docs/security/` limits, `docs/product/capability-status.json` and the product requirements contract line (D-1). Verify: `scripts/validate_docs.py` and `scripts/check_cited_tests.py` pass, and the limitations for RP-01..RP-04 and RP-06 are stated.
+- [ ] T-RP-17 Execute V-12 (replay a finished task with upstream containers stopped, then compare with a stricter version) and record the report. Verify: V-12 executed and recorded in `docs/verification-reports/` with commit hash and observed outputs for RP-01..RP-04.
+
+## Live re-execution (blocked, last)
+
+- [ ] T-RP-18 Blocked on D-3 and D-4: live re-execution addendum and ADR (route location, approval kind, task and grant, roles) and the schema request to Hamza for the next migration. Verify: ADR reviewed by the user and the RP-05 test list in design section 13 agreed.
+- [ ] T-RP-19 Blocked on T-RP-18 and the migration: live re-execution backend through the normal gateway pipeline with a bound, single-use approval from a separate operator. Verify: RP-05 integration (no approval refused, requester cannot approve, approval for another call refused, second use refused, events record requester and approver, a current deny prevails) and RP-04 still passing for the analytical routes.
+- [ ] T-RP-20 Blocked on T-RP-19: live re-execution UI with a request form, approval status and a confirmation that states the side effect. Verify: RP-05 Playwright and axe.
