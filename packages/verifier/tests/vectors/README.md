@@ -5,7 +5,7 @@ Synthetic test inputs for the two evidence verifiers: the Python reference (`ab-
 | File | Purpose |
 |------|---------|
 | `cases.json` | 82 bundles (named files or a ZIP) and the trusted key to pass, if any. Inputs only: no expected results. |
-| `generate.py` | Deterministic generator. Keys come from fixed public labels and Ed25519 signatures are deterministic, so every byte is reproducible. The keys exist only for these vectors. |
+| `generate.py` | Deterministic generator. Keys come from fixed public labels and Ed25519 signatures are deterministic, so every input is reproducible. Byte-for-byte reproduction does not hold for the two compressed ZIPs, which `--check` compares by content. The keys exist only for these vectors. |
 | `run_reference.py` | Runs the real reference CLI (`ab_verifier.cli.main`) on every case and prints the results as JSON. |
 | [`../test_vectors.py`](../test_vectors.py) | Checks that `cases.json` is reproducible, and the reference results against expectations derived from the specification. |
 | [`apps/web/tests/unit/evidence-verify.test.ts`](../../../../apps/web/tests/unit/evidence-verify.test.ts) | The same expectations for the TypeScript verifier, plus the agreement test: it runs `run_reference.py` on the same bytes and compares every report field. |
@@ -58,7 +58,7 @@ The TypeScript report has the same fields as `ab-verify --json`. Its status is d
 
 ## Differences from the reference
 
-The two verifiers agree on 81 of the 82 vectors: equal reports, or for malformed input the same exit code and message. One difference is intentional and asserted exactly by both test suites, so a change on either side is noticed:
+The two verifiers agree on 81 of the 82 vectors: equal reports, or for malformed input the same exit code and message category. One difference is intentional and asserted exactly by both test suites, so a change on either side is noticed:
 
 | Vector | Reference (Python) | TypeScript | Why |
 |--------|--------------------|------------|-----|
@@ -80,7 +80,8 @@ Other differences without a vector, all toward rejection or refusal:
 - `manifest.json` and `keys.json`: Python's `json.loads(bytes)` also reads UTF-16 and UTF-32, and surrogates encoded in UTF-8. The TypeScript verifier reads UTF-8 only, with an optional byte order mark, as Python does for UTF-8.
 - ZIP: entry names with NUL or backslash, ZIP64, encrypted entries, data before the archive, an entry that inflates to more or less than its declared size, and overlapping entries are rejected or unsupported. Python's `zipfile` handles some of these differently, and on Windows it reads a backslash in a name as `/`.
 - Deflate data that produces no output for more than 64 KiB (`IDLE_LIMIT`, for example tens of thousands of empty blocks) is unsupported in the browser, because fflate copies unconsumed input on every push. Python reads such a stream. Data after the end of a deflate stream is ignored by both.
-- Malformed-input messages agree on their category; text after `cannot read bundle:` or `invalid JSON:` comes from different libraries.
+- LZMA entries: Python also verifies them, while the browser refuses them as unsupported. No vector covers this yet (review A finding 7).
+- Malformed results are compared by message category; text after `cannot read bundle:` or `invalid JSON:` comes from different libraries.
 
 ## Resource limits (TypeScript)
 
@@ -97,4 +98,6 @@ Limits the reference shares give the reference's exit code. Limits only the brow
 
 ## Scope and limits
 
-The vectors are synthetic and small (8 events per bundle). Agreement on them does not prove agreement on every input; the differences above are the known ones. Verification is tamper evidence, not proof of completeness: truncation after the last checkpoint, rewriting with the signing key, and withholding events from an export remain undetectable (ADR 0004).
+The vectors are synthetic and small (8 events per bundle). Agreement on them does not prove agreement on every input; the differences above are the known ones.
+
+Both verifiers accept repeated JSON member names and keep the last value. RFC 8785 requires I-JSON input, which forbids repeated names, so a reader that keeps the first value can see different content in the same bytes. Whether the verifiers should reject repeated names is a pending decision for Hamza. Verification is tamper evidence, not proof of completeness: truncation after the last checkpoint, rewriting with the signing key, and withholding events from an export remain undetectable (ADR 0004).
