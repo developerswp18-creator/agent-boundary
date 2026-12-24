@@ -140,6 +140,8 @@ uv run python tools/agent_live_verify.py --credentials .docker-data/credentials.
 
 The second command runs the four agent scenarios, then registers and pins the evidence upstream if needed and runs three investigations: why the restricted read was denied, which actions needed approval, and what the agent executed. For each it checks: completed, evidence tools only, validated findings with at least one resolved reference, the label, and the canary absent. At most 42 model requests are sent in total. `--skip-analyst` runs only the agent part. The manual `agent-live` workflow runs the same commands (section 4 of agent-runtime.md).
 
+Recorded live runs: [2026-12-24](live-runs/2026-12-24-groq-live-verification.md) (no investigation produced validated findings yet: one unstructured reply, two rate-limited).
+
 ## 7. Demonstration scenarios
 
 Each needs an existing task. The agent runtime's demo objectives create suitable ones, or issue a task and use the harness.

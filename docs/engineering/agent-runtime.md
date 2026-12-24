@@ -156,6 +156,8 @@ The first command makes sure the fixtures policy, upstreams and pins are in plac
 
 Optional environment variables `AB_AGENT_PROVIDER`, `AB_AGENT_BASE_URL` and `AB_AGENT_MODEL` default to GroqCloud and `openai/gpt-oss-120b`. The job starts a fresh stack with strict limits (6 model requests and 4 tool calls per run, 512 completion tokens, 1 retry), runs the two commands above, checks that no report contains the key, tears the stack down and uploads `agent-live-report`.
 
+Recorded live runs: [2026-12-24](live-runs/2026-12-24-groq-live-verification.md) (3 of 4 agent scenarios passed with the real model; AG-12 still open).
+
 ## 5. Demo objectives and expected behaviour
 
 Issue a task as `dev-issuer` with a grant like the one below (it is within the dev policy), then start runs from **AI agent**.
