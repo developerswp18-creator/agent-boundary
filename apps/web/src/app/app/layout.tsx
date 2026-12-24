@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, setCsrf, type Me } from "@/lib/api";
 import { Denied, Loading } from "@/components/ui";
@@ -19,6 +19,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/v1/auth/me") });
+  // Below 52rem the navigation is a disclosure (globals.css); it closes on every navigation.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [path]);
 
   useEffect(() => {
     if (me.data) setCsrf(me.data.csrf_token);
@@ -37,11 +40,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
   const nav = visibleNav(me.data);
   const allowed = allowedPath(me.data, path);
+  // The section that governs this path, so detail pages (/app/tasks/<id>) mark their section.
+  const current = navFor(path)?.href;
 
   return (
     <SessionContext.Provider value={me.data}>
       <div className="shell">
-        <aside className="side">
+        <aside className="side" data-nav={navOpen ? "open" : "closed"} onKeyDown={(e) => { if (e.key === "Escape" && navOpen) setNavOpen(false); }}>
+          <div className="side-top">
           <div className="brand">
             <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
               <path d="M13 1v24" stroke="#5ef2ff" strokeWidth="2" />
@@ -50,9 +56,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </svg>
             Agent Boundary
           </div>
-          <nav className="nav" aria-label="Main">
+            <button type="button" className="nav-toggle" aria-expanded={navOpen} aria-controls="main-nav" onClick={() => setNavOpen((v) => !v)}>
+              <span className="bars" aria-hidden="true"><span /><span /><span /></span>
+              Menu
+            </button>
+          </div>
+          <nav id="main-nav" className="nav" aria-label="Main">
             {nav.map(({ href, label }) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+              <Link key={href} href={href} aria-current={current === href ? "page" : undefined}>
                 {label}
               </Link>
             ))}

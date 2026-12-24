@@ -8,7 +8,7 @@ import { useEventStream } from "@/lib/events";
 import { useSession } from "@/lib/session";
 import { describeError } from "@/lib/errors";
 import { formatTime, shortId } from "@/lib/format";
-import { Badge, ErrorBox, Loading } from "@/components/ui";
+import { Badge, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { RunTimeline } from "@/features/agent/RunTimeline";
 import { canCancel, codeText, runTone, stateLabel, usageText, type AgentRun, type RunStep } from "@/features/agent/model";
 import "@/features/agent/agent.css";
@@ -49,11 +49,14 @@ export default function AgentRunPage({ params }: { params: Promise<{ id: string 
   return (
     <>
       <p><Link href="/app/agent-runs">← All agent runs</Link></p>
-      <div className="ag-head">
-        <h1>Agent run <span className="mono">{shortId(r.id)}</span></h1>
-        <Badge tone={runTone(r.state)}>{stateLabel(r.state)}</Badge>
-        {canCancel(r, me) && <button onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel run</button>}
-      </div>
+      <PageHeader
+        eyebrow="Agent run"
+        title={<>Agent run <span className="mono">{shortId(r.id)}</span></>}
+        actions={<>
+          <Badge tone={runTone(r.state)}>{stateLabel(r.state)}</Badge>
+          {canCancel(r, me) && <button onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel run</button>}
+        </>}
+      />
       {cancel.error && <p className="err" role="alert">{describeError(cancel.error).title}. {describeError(cancel.error).detail}</p>}
       {r.cancel_requested && !r.terminal && <p className="muted" role="status">Cancellation requested. A tool call already in flight is not interrupted.</p>}
       {r.state === "awaiting_approval" && (

@@ -39,6 +39,14 @@ export default function LoginPage() {
 
   return (
     <main id="main" className="card login">
+      <p className="login-brand">
+        <svg width="20" height="20" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+          <path d="M13 1v24" stroke="#5ef2ff" strokeWidth="2" />
+          <path d="M1 6h8m-8 7h8m-8 7h8" stroke="#93a2b5" strokeWidth="2" />
+          <path d="M17 13h8" stroke="#5ef2ff" strokeWidth="2" />
+        </svg>
+        Agent Boundary
+      </p>
       <h1>Sign in</h1>
       <p className="muted">Operator access to the Agent Boundary control plane.</p>
       {expired && <p role="status" data-testid="session-expired">Your session ended. Sign in again to continue.</p>}

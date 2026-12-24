@@ -17,10 +17,28 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Loading({ what }: { what: string }) {
+  // The skeleton bars are decorative and carry no text, so the status text stays exactly
+  // "Loading <what>…" for assistive technology and tests. Reduced motion stops the shimmer.
   return (
     <p className="muted" role="status">
       Loading {what}…
+      <span className="skeleton" aria-hidden="true" />
+      <span className="skeleton" aria-hidden="true" />
     </p>
+  );
+}
+
+/** Page title block: optional eyebrow, the page's single h1, an optional lead and actions. */
+export function PageHeader({ title, eyebrow, lead, actions }: { title: ReactNode; eyebrow?: ReactNode; lead?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="page-head">
+      {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
+      <div className="page-head-row">
+        <h1>{title}</h1>
+        {actions && <div className="page-head-actions">{actions}</div>}
+      </div>
+      {lead && <p className="lead">{lead}</p>}
+    </header>
   );
 }
 

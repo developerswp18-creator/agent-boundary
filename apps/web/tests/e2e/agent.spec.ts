@@ -66,3 +66,37 @@ test("an unknown run id shows a not-found error, not a blank page", async ({ pag
   // Next's route announcer also has role=alert; target the error box itself.
   await expect(page.locator(".empty.err[role=alert]")).toContainText("run_not_found");
 });
+
+// Phase 006 shell: section highlighting on detail routes and the narrow-screen navigation.
+test("a detail route marks its section as the current page", async ({ page }) => {
+  await login(page, "auditor");
+  await page.goto("/app/investigations/00000000-0000-0000-0000-000000000000");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Security analyst" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await page.goto("/app");
+  await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+});
+
+test("below 52rem the navigation is a disclosure and sign-out stays reachable", async ({ page }) => {
+  await login(page, "auditor");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const toggle = page.getByRole("button", { name: "Menu" });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav).toBeHidden();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await nav.getByRole("link", { name: "AI agent" }).click();
+  await expect(page.getByRole("heading", { name: "AI agent", level: 1 })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false"); // closes after navigating
+  await toggle.click();
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(toggle).toBeHidden();
+  await expect(nav).toBeVisible();
+});

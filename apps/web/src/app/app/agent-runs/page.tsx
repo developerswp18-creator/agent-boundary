@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { can } from "@/lib/access";
 import { useSession } from "@/lib/session";
 import { formatTime, shortId } from "@/lib/format";
-import { Badge, Empty, ErrorBox, Loading } from "@/components/ui";
+import { Badge, Empty, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { ConfigNotice } from "@/features/agent/ConfigNotice";
 import { StartRun } from "@/features/agent/StartRun";
 import { runTone, stateLabel, type AgentConfig, type AgentRun } from "@/features/agent/model";
@@ -22,10 +22,11 @@ export default function AgentRuns() {
 
   return (
     <>
-      <h1>AI agent</h1>
-      <p className="muted">
-        A model plans the work; every tool call it makes goes through the governed gateway with the task's token, so the grant, the active policy, approvals and the budget decide what happens. The model cannot approve anything.
-      </p>
+      <PageHeader
+        eyebrow="Agent runtime"
+        title="AI agent"
+        lead="A model plans the work; every tool call it makes goes through the governed gateway with the task's token, so the grant, the active policy, approvals and the budget decide what happens. The model cannot approve anything."
+      />
       {cfg.error ? <ErrorBox error={cfg.error} retry={() => void cfg.refetch()} /> : <ConfigNotice cfg={cfg.data} />}
       {mayStart && cfg.data?.configured && (
         <>
